@@ -1,5 +1,26 @@
 # Changelog
 
+## [11.0.0](https://github.com/dasch-swiss/vitrinli/compare/v10.2.0...v11.0.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* **docker:** the daschswiss/sipi image no longer contains curl, openssl or libssl3. A healthcheck or script that runs curl or openssl inside the container fails; probe with `/sbin/sipi health --port 1024`, or install the tool in a downstream layer.
+
+### Bug Fixes
+
+* **docker:** Drop curl and system OpenSSL from the production image ([142c46f](https://github.com/dasch-swiss/vitrinli/commit/142c46f8703ae832ab619f97910dbb08501e001d))
+
+
+### Tests
+
+* **scripting:** Pin decode_jwt to tokens minted outside jsonwebtoken ([8b36cff](https://github.com/dasch-swiss/vitrinli/commit/8b36cff539397a2cb60feabec1590a4f587f8cfa))
+
+
+### Build System
+
+* **deps:** Raise jsonwebtoken to 12 ([752547d](https://github.com/dasch-swiss/vitrinli/commit/752547d55143acf7186d6da4ea0fd319d3ad7c27))
+
 ## [10.2.0](https://github.com/dasch-swiss/vitrinli/compare/v10.1.0...v10.2.0) (2026-11-27)
 
 
