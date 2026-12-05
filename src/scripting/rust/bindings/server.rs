@@ -1105,8 +1105,9 @@ fn generate_jwt(lua: &Lua, req: &RequestData, args: Variadic<Value>) -> mlua::Re
         Err(msg) => return fail(lua, msg),
         Ok(v) => v.unwrap_or(serde_json::Value::Object(serde_json::Map::new())),
     };
-    let key = jsonwebtoken::EncodingKey::from_secret(req.jwt_secret.as_bytes());
-    match jsonwebtoken::encode(&jsonwebtoken::Header::default(), &claims, &key) {
+    let token = jsonwebtoken::EncodingKey::from_secret(req.jwt_secret.as_bytes())
+        .and_then(|key| jsonwebtoken::encode(&jsonwebtoken::Header::default(), &claims, &key));
+    match token {
         Err(_) => fail(lua, "'server.generate_jwt(table)': Encoding token failed"),
         Ok(token) => ok2(lua, Value::String(lua.create_string(token)?)),
     }
@@ -1128,10 +1129,11 @@ fn decode_jwt(lua: &Lua, req: &RequestData, args: Variadic<Value>) -> mlua::Resu
     // the host has no expected audience, and jsonwebtoken's validate_aud
     // default would reject every token that merely carries an `aud` claim
     // (dsp-api's all do) — aud/iss policy stays with the script, as before.
-    let key = jsonwebtoken::DecodingKey::from_secret(req.jwt_secret.as_bytes());
     let mut validation = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::HS256);
     validation.validate_aud = false;
-    match jsonwebtoken::decode::<serde_json::Value>(&token, &key, &validation) {
+    let decoded = jsonwebtoken::DecodingKey::from_secret(req.jwt_secret.as_bytes())
+        .and_then(|key| jsonwebtoken::decode::<serde_json::Value>(&token, &key, &validation));
+    match decoded {
         Err(e) => fail(
             lua,
             format!("'server.decode_jwt(token)': Invalid token: {e}"),

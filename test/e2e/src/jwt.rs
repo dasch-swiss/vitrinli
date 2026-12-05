@@ -10,7 +10,7 @@ use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 #[must_use]
 pub fn create_jwt(claims: &serde_json::Value, secret: &str) -> String {
     let header = Header::new(Algorithm::HS256);
-    let key = EncodingKey::from_secret(secret.as_bytes());
+    let key = EncodingKey::from_secret(secret.as_bytes()).expect("JWT secret is empty");
     encode(&header, claims, &key).expect("JWT encode failed")
 }
 

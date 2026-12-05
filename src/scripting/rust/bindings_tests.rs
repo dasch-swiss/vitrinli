@@ -351,7 +351,7 @@ fn jwt_round_trip_and_hardened_validation() {
     // Library-minted tokens (HS256, secret = the test config secret) —
     // expired, no-exp, alg-none — all rejected by the hardened validation.
     let secret = "dev-only-insecure-jwt-secret-change-me";
-    let key = jsonwebtoken::EncodingKey::from_secret(secret.as_bytes());
+    let key = jsonwebtoken::EncodingKey::from_secret(secret.as_bytes()).unwrap();
     let expired = jsonwebtoken::encode(
         &jsonwebtoken::Header::default(),
         &serde_json::json!({"sub": "u1", "exp": 946684800}), // 2000-01-01
@@ -390,7 +390,7 @@ fn jwt_round_trip_and_hardened_validation() {
     let other = jsonwebtoken::encode(
         &jsonwebtoken::Header::default(),
         &serde_json::json!({"sub": "u1", "exp": 33260871342u64}),
-        &jsonwebtoken::EncodingKey::from_secret(b"wrong secret"),
+        &jsonwebtoken::EncodingKey::from_secret(b"wrong secret").unwrap(),
     )
     .unwrap();
     let (ok, _) = call2(&vm, &format!("return server.decode_jwt('{other}')"));
