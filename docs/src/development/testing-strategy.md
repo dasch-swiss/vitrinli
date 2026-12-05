@@ -655,6 +655,7 @@ Two Rust-shell features the C++-era gap list assumed are permanently **removed**
 | Config with nonexistent paths | :white_check_mark: | `config.rs::config_nonexistent_paths` | |
 | SImage Lua API coverage | :x: GAP | — | Methods tested only via black-box HTTP, not a direct Lua-API unit harness |
 | Lua JWT round-trip | :white_check_mark: | `server.rs::lua_jwt_round_trip` | |
+| JWT tokens from a foreign issuer | :white_check_mark: | `bindings_tests.rs::jwt_golden_tokens_from_a_foreign_issuer` | an HS256 token signed outside `jsonwebtoken` decodes; HS512, tampered-signature and expired ones are rejected, each for its own reason |
 | Lua UUID round-trip | :white_check_mark: | `server.rs::lua_uuid_round_trip` | non-deterministic body |
 | Lua `server.http` outbound | :white_check_mark: | `server.rs::lua_http_client_error_handling` | |
 | Lua error propagation to HTTP | :white_check_mark: | `server.rs::lua_route_error_handling` | |

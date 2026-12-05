@@ -348,8 +348,8 @@ fn jwt_round_trip_and_hardened_validation() {
         "#,
     ));
 
-    // Golden tokens (HS256, secret = the test config secret) — expired,
-    // no-exp, wrong-alg — all rejected by the hardened validation.
+    // Library-minted tokens (HS256, secret = the test config secret) —
+    // expired, no-exp, alg-none — all rejected by the hardened validation.
     let secret = "dev-only-insecure-jwt-secret-change-me";
     let key = jsonwebtoken::EncodingKey::from_secret(secret.as_bytes());
     let expired = jsonwebtoken::encode(
@@ -395,6 +395,60 @@ fn jwt_round_trip_and_hardened_validation() {
     .unwrap();
     let (ok, _) = call2(&vm, &format!("return server.decode_jwt('{other}')"));
     assert!(!ok);
+}
+
+// Golden tokens: the only tokens here not minted by `jsonwebtoken`, so the only
+// ones that pin its HMAC and encoding to a foreign issuer. Never regenerate them
+// with `jsonwebtoken`. Shaped like dsp-api's: header {"typ":"JWT","alg":...},
+// claims iss, sub, aud array, exp (year 3024; 2000 for _EXPIRED), iat, jti.
+// To regenerate (e.g. with Python's `hmac`): base64url without padding of the
+// compact JSON header and claims, joined by "."; HMAC-SHA256/512 of that under
+// the `sample_request()` jwt_secret; append "." and the base64url signature.
+const GOLDEN_HS256: &str = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiIwLjAuMC4wOjMzMzMiLCJzdWIiOiJodHRwOi8vcmRmaC5jaC91c2Vycy9yb290IiwiYXVkIjpbIktub3JhIiwiU2lwaSJdLCJleHAiOjMzMjYwODcxMzQyLCJpYXQiOjE3NjQ2MzM2MDAsImp0aSI6ImdvbGRlbi10b2tlbi0wMDAxIn0.z2ijdxPwUY5BIZ5DXVZqMRmiRTchCo3BbTo_mjh7z8I";
+const GOLDEN_HS512: &str = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzUxMiJ9.eyJpc3MiOiIwLjAuMC4wOjMzMzMiLCJzdWIiOiJodHRwOi8vcmRmaC5jaC91c2Vycy9yb290IiwiYXVkIjpbIktub3JhIiwiU2lwaSJdLCJleHAiOjMzMjYwODcxMzQyLCJpYXQiOjE3NjQ2MzM2MDAsImp0aSI6ImdvbGRlbi10b2tlbi0wMDAxIn0.l9D1k8DBmrLJFi_2bcMzzGPXKePwMpANMF_iOQ0nkmVapFr_g3CbykB1Mb7xUK0SZDs9ZD28lQyHVoVO2FncNg";
+const GOLDEN_HS256_EXPIRED: &str = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJpc3MiOiIwLjAuMC4wOjMzMzMiLCJzdWIiOiJodHRwOi8vcmRmaC5jaC91c2Vycy9yb290IiwiYXVkIjpbIktub3JhIiwiU2lwaSJdLCJleHAiOjk0NjY4NDgwMCwiaWF0Ijo5NDY1OTg0MDAsImp0aSI6ImdvbGRlbi10b2tlbi0wMDAyIn0.yWWKOGDz1vmy_3pJcOCoUj_h3-DuTYTimkBPDdBf1UQ";
+
+#[test]
+fn jwt_golden_tokens_from_a_foreign_issuer() {
+    let (vm, _, _) = test_vm(sample_request());
+
+    assert!(eval_bool(
+        &vm,
+        &format!(
+            r#"
+            local ok, c = server.decode_jwt('{GOLDEN_HS256}')
+            return ok and c.iss == '0.0.0.0:3333'
+                and c.sub == 'http://rdfh.ch/users/root'
+                and c.aud[0] == 'Knora' and c.aud[1] == 'Sipi'
+                and c.exp == 33260871342 and c.jti == 'golden-token-0001'
+            "#
+        ),
+    ));
+
+    // Each rejection must carry its own reason, so a token failing for an
+    // unrelated cause (bad base64, wrong key) cannot pass for it.
+    let sig_start = GOLDEN_HS256.rfind('.').unwrap();
+    let tampered = format!(
+        "{}.A{}",
+        &GOLDEN_HS256[..sig_start],
+        &GOLDEN_HS256[sig_start + 2..]
+    );
+    for (name, token, reason) in [
+        // Same claims, same secret, valid HS512 signature: the algorithm
+        // list is pinned to HS256.
+        ("hs512", GOLDEN_HS512, "InvalidAlgorithm"),
+        ("tampered", tampered.as_str(), "InvalidSignature"),
+        ("expired", GOLDEN_HS256_EXPIRED, "ExpiredSignature"),
+    ] {
+        let (ok, msg) = call2(&vm, &format!("return server.decode_jwt('{token}')"));
+        assert!(!ok, "{name} must be rejected");
+        let expected = format!("'server.decode_jwt(token)': Invalid token: {reason}");
+        assert!(
+            as_str(&msg).starts_with(&expected),
+            "{name}: {}",
+            as_str(&msg)
+        );
+    }
 }
 
 // ── requireAuth ──────────────────────────────────────────────────────────────
