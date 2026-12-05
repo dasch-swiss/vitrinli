@@ -160,16 +160,6 @@ bazel-clippy-check *FLAGS='':
 # silent under-fail. `cargo-audit` and `osv-scanner` are not in the Nix dev
 # shell — CI installs them (see `.github/workflows/ci.yml`); run locally after
 # `cargo install cargo-audit` / installing osv-scanner from its release page.
-# RUSTSEC-2023-0071 (`rsa` Marvin timing side-channel) has no fixed upstream
-# release. `rsa` is transitive via `jsonwebtoken` (pulled for RS256/PS256); SIPI
-# pins JWT to HS256, so no RSA private-key operation runs and the side-channel is
-# unreachable. Ignored in both tools until an upstream fix ships (rationale also
-# in `osv-scanner.toml`). Revisit when `rsa` cuts a fixed release.
-# RUSTSEC-2026-0387 (`crypto-bigint` 0.5 timing variability) is fixed only in
-# 0.7.6+, which needs `elliptic-curve` 0.14; `jsonwebtoken` (10.x and 11.1)
-# still requires `p256`/`p384` 0.13 on 0.5. Those curves serve ES256/ES384 only;
-# with HS256 pinned no elliptic-curve operation runs, so the timing leak is
-# unreachable. Revisit when `jsonwebtoken` moves to `p256` 0.14.
 # RUSTSEC-2026-0446, -0448, -0455, -0552, -0553, -0554 (`actix-http` 3.13.5)
 # and RUSTSEC-2026-0447 (`actix-web` 4.15.0) are in the lockfile only because
 # Cargo locks every optional dependency: `sentry` lists `sentry-actix` behind
@@ -177,7 +167,7 @@ bazel-clippy-check *FLAGS='':
 # compiled or linked.
 # Revisit if a `sentry` feature list ever gains `actix`.
 audit:
-    cargo audit --file Cargo.Bazel.lock --ignore RUSTSEC-2023-0071 --ignore RUSTSEC-2026-0387 --ignore RUSTSEC-2026-0446 --ignore RUSTSEC-2026-0447 --ignore RUSTSEC-2026-0448 --ignore RUSTSEC-2026-0455 --ignore RUSTSEC-2026-0552 --ignore RUSTSEC-2026-0553 --ignore RUSTSEC-2026-0554
+    cargo audit --file Cargo.Bazel.lock --ignore RUSTSEC-2026-0446 --ignore RUSTSEC-2026-0447 --ignore RUSTSEC-2026-0448 --ignore RUSTSEC-2026-0455 --ignore RUSTSEC-2026-0552 --ignore RUSTSEC-2026-0553 --ignore RUSTSEC-2026-0554
     osv-scanner scan source --lockfile=Cargo.lock:Cargo.Bazel.lock --config=osv-scanner.toml
 
 # Fail if a test can signal a process it did not spawn: a PID lookup by port or

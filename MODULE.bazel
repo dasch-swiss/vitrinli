@@ -537,8 +537,7 @@ register_toolchains("@rust_toolchains//:all")
 # `aws-lc-sys` must stay OUT of the graph — its cmake build script panics inside
 # Bazel actions ("rust_wrapper.h is not a directory"). The TLS stack is pinned to
 # `ring`: the `sentry` crates use `rustls-no-provider`, `rustls` is `ring`-only,
-# and `jsonwebtoken` uses the pure-Rust `rust_crypto` backend (HS256 in the e2e
-# suite; `rust_crypto` also covers RSA/ECDSA via `rsa` + `p256`/`p384` if needed).
+# and `jsonwebtoken` uses the pure-Rust `rust_crypto` backend.
 #
 # Repin via:  CARGO_BAZEL_REPIN=1 bazelisk fetch @crates//:all
 crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
@@ -592,13 +591,16 @@ crate.spec(package = "rustls", version = "0.23", default_features = False, featu
 # the Cargo resolve is unaffected.
 crate.spec(package = "mlua", version = "0.12", features = ["lua53", "serde"])
 crate.annotation(crate = "mlua-sys", crate_features = ["external"])
+# jsonwebtoken: `server.generate_jwt` / `server.decode_jwt` (HS256 only; the
+# e2e suite mints tokens with it too). `rust_crypto` compiles `rsa`,
+# `p256`/`p384` and `ed25519-dalek` into the graph regardless.
+crate.spec(package = "jsonwebtoken", version = "12", default_features = False, features = ["rust_crypto"])
 
 # //test/e2e — the e2e suite (beyond the shared serde_json/tempfile)
 crate.spec(package = "reqwest", version = "0.12", default_features = False, features = ["blocking", "json", "multipart", "rustls-tls"])
 crate.spec(package = "image", version = "0.25", default_features = False, features = ["jpeg", "png", "tiff"])
 crate.spec(package = "insta", version = "1.47", features = ["json", "redactions"])
 crate.spec(package = "nix", version = "0.29", features = ["signal", "process"])
-crate.spec(package = "jsonwebtoken", version = "10", default_features = False, features = ["rust_crypto"])
 crate.spec(package = "base64", version = "0.22")
 crate.spec(package = "proptest", version = "1")
 crate.spec(package = "rand", version = "0.9")
