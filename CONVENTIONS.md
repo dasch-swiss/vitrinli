@@ -343,7 +343,12 @@ A new fallible operation in the image layer (`src/image/`, `src/image_processing
   smoke-tested `//src:image_load` tarball with `crane push`
   (`just docker-push-tarball`), never a rebuild; `crane index append`
   assembles the multi-arch manifest (see `src/BUILD.bazel`).
-- Base image: `gcr.io/distroless/base-debian12` (glibc, pinned by digest)
+- Base image: `gcr.io/distroless/base-nossl-debian12` (glibc, no system OpenSSL, pinned by digest)
+- No binary in the image may load a system libssl: link OpenSSL statically
+  (sipi does, via BCR) or ship a static build (ffmpeg/ffprobe). A Debian
+  package in `bazel/distroless/bookworm.yaml` that depends on libssl3
+  brings libssl3 and its CVE surface back into the image.
+- No HTTP client in the image: healthchecks run `/sbin/sipi health`.
 - Init: `tini` (PID 1 zombie reaping, signal forwarding)
 - Runtime user: `root` (NFS uid/gid coordination is a known constraint;
   documented inline in `src/BUILD.bazel` near the image rule)

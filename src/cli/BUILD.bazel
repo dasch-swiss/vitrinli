@@ -94,8 +94,8 @@ cc_binary(
             # random; identical inputs ↔ identical build-id.
             "-Wl,--build-id=sha1",
             # Static-link libc++ runtime so the binary runs in
-            # distroless/base-debian12 (the production image), which
-            # ships only glibc + cacert + tzdata + openssl — there is
+            # distroless/base-nossl-debian12 (the production image), which
+            # ships only glibc + cacert + tzdata — there is
             # no libc++.so.1 there for the dynamic loader to find.
             # Without these flags sipi exits silently on first
             # syscall under distroless. The archives come from the
