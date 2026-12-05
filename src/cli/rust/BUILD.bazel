@@ -26,7 +26,7 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_test")
 # engine's libc++ symbols AFTER the archives that reference them (trailing
 # position is required for static-archive ordering on Linux). Linux statically
 # links the libc++ runtime + unwinder, matching //src/cli:sipi's distroless link
-# surface (no libc++.so.1 in base-debian12). macOS needs only `-lc++`:
+# surface (no libc++.so.1 in base-nossl-debian12). macOS needs only `-lc++`:
 # libc++abi's symbols are re-exported by the system `libc++.dylib`.
 _CPP_STDLIB_LINK = select({
     "@platforms//os:macos": [

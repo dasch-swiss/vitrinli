@@ -1,5 +1,5 @@
 # Debian bookworm packages installed into the production OCI image
-# (`//src:sipi_image`) on top of `gcr.io/distroless/base-debian12`.
+# (`//src:sipi_image`) on top of `gcr.io/distroless/base-nossl-debian12`.
 #
 # Anytime this file is changed, the lockfile needs to be regenerated:
 #
@@ -37,8 +37,6 @@ packages:
   # SIGKILL grace timeout.
   - "tini"
 
-  # Runtime healthcheck probe — invoked by ops-deploy's compose-level
-  # `healthcheck.test: ["CMD", "curl", "-sf", "http://localhost:1024/health"]`.
-  # The healthcheck runs *inside* the container, so curl must be in the
-  # image regardless of where the directive lives.
-  - "curl"
+  # Add nothing that depends on libssl3: the base ships no system OpenSSL
+  # and nothing in the image needs one, so such a package only brings
+  # libssl3 and its CVE surface back (CONVENTIONS.md § Docker).

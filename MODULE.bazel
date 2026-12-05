@@ -207,19 +207,22 @@ bazel_dep(name = "rules_distroless", version = "0.8.0")
 bazel_dep(name = "tar.bzl", version = "0.10.4")
 
 # `oci_pull` for the distroless_base image used as `:image`'s base layer.
+# `base-nossl` is `base` without libssl3/openssl: sipi links OpenSSL
+# statically and ffmpeg/ffprobe are static, so nothing in the image loads a
+# system libssl, and shipping one would only add unpatched CVE surface.
 # Pinned by `digest =`, never `tag =` (reproducibility-critical: tags
 # float; digests don't). Multi-arch index — `rules_oci`'s platform-aware
-# resolution selects amd64 or arm64 manifest at build time. The digest
-# below was captured 2026-05-08 from
-#   curl -sSL https://gcr.io/v2/distroless/base-debian12/manifests/latest \
+# resolution selects amd64 or arm64 manifest at build time. To bump, run
+#   curl -sSI https://gcr.io/v2/distroless/base-nossl-debian12/manifests/latest \
 #     -H 'Accept: application/vnd.oci.image.index.v1+json'
-# Bumping it later means re-running the curl and copying the
-# `Docker-Content-Digest` response header.
+# and copy the `Docker-Content-Digest` response header. The Accept header
+# is required: without it the registry may answer with a single-arch
+# manifest digest.
 oci = use_extension("@rules_oci//oci:extensions.bzl", "oci")
 oci.pull(
     name = "distroless_base",
-    digest = "sha256:9dce90e688a57e59ce473ff7bc4c80bc8fe52d2303b4d99b44f297310bbd2210",
-    image = "gcr.io/distroless/base-debian12",
+    digest = "sha256:e35893f8ca1cabfbd60394af94899c20930c4615355adf97c5da660a51b61bca",
+    image = "gcr.io/distroless/base-nossl-debian12",
     platforms = [
         "linux/amd64",
         "linux/arm64/v8",
@@ -234,13 +237,12 @@ use_repo(oci, "distroless_base", "distroless_base_linux_amd64", "distroless_base
 #     bazel run @bookworm//:lock
 #
 # Provides the runtime extras the production image needs alongside
-# `distroless_base-debian12`'s glibc + ca-certificates + tzdata + openssl:
+# `distroless/base-nossl-debian12`'s glibc + ca-certificates + tzdata:
 #
 #   - tini:  `/usr/bin/tini`     PID 1 zombie reaping + signal forwarding
 #                                (entrypoint `["tini", "--", "/sbin/sipi"]`).
-#   - curl:  `/usr/bin/curl`     Used by ops-deploy's compose-level
-#                                healthcheck — `CMD curl -sf
-#                                http://localhost:1024/health`.
+#
+# No HTTP client is installed: healthchecks run `/sbin/sipi health`.
 #
 # Snapshot pin: snapshot.debian.org timestamp freezes Debian's apt index
 # so the lock file is reproducible across runs. Bumping the snapshot
