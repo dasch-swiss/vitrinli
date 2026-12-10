@@ -23,6 +23,9 @@
 // measured path by design (decision recorded in the plan: no in-memory
 // decode seam exists, and adding one would be new public API).
 //
+// decode_small_xy reads pyr.jp2 at `32,32`, a `w,h` size below its smallest
+// level: the PIXELS_XY reduce selection in SipiSize::get_size.
+//
 // Plus full decodes of two source-tree files: decode_full_subsampled_jp2 (the
 // ISO/IEC 15444-4 file3.jp2, chroma subsampled 2x2) and decode_full_png.
 //
@@ -111,6 +114,25 @@ SIPI_DECODE_BENCH(jpeg_baseline, "baseline.jpg");
 SIPI_DECODE_BENCH(flat_tiff, "flat.tif");
 
 #undef SIPI_DECODE_BENCH
+
+// A `w,h` size below pyr.jp2's smallest level (57×43 at Clevels=7), so
+// `SipiSize::get_size` must hand back the file's maximal reduce rather
+// than 0, which would decode the full 39 Mpx resolution.
+void decode_small_xy(benchmark::State &state)
+{
+  const std::string path = fixture("pyr.jp2");
+  int64_t bytes = 0;
+  for (auto _ : state) {
+    Sipi::SipiImage img;
+    auto size = std::make_shared<Sipi::SipiSize>("32,32");
+    if (!img.read(path, nullptr, size)) { std::abort(); }
+    benchmark::DoNotOptimize(img.getNx());
+    benchmark::ClobberMemory();
+    bytes = static_cast<int64_t>(img.getNx() * img.getNy() * img.getNc());
+  }
+  state.SetBytesProcessed(state.iterations() * bytes);
+}
+BENCHMARK(decode_small_xy)->Unit(benchmark::kMillisecond);
 
 // Full decode of a source-tree file, resolved from SIPI_WORKSPACE_ROOT, which
 // `just bench` exports.
