@@ -321,7 +321,8 @@ the hand-picked tier differently.
      `//test/_test_data:fuzz_seeds_{tiff,jpeg,png,j2k}` (crafted-malformed
      images already used by that codec's unit tests, plus a smallest-valid
      fixture; these are Git LFS), and the checked-in `src/format_handlers/corpus/<fmt>/`
-     directory itself as the growth tier (empty today).
+     directory itself as the growth tier, which also holds committed crash
+     reproducers.
 
    Both cases grow only deliberately: a human-committed merge (below), or a
    crash reproducer committed alongside the fix for the bug it reproduces. CI

@@ -26,6 +26,7 @@
 
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -227,8 +228,10 @@ template<typename Handler> int run_decode(const uint8_t *data, size_t size, cons
     const std::uint16_t region_y = read_u16le(data, 2);
     const std::uint16_t region_w = read_u16le(data, 4);
     const std::uint16_t region_h = read_u16le(data, 6);
-    const std::uint16_t size_w = read_u16le(data, 8);
-    const std::uint16_t size_h = read_u16le(data, 10);
+    // At least 1: both IIIF parsers reject a zero `w,h` side, so production
+    // never hands `SipiSize::get_size` one.
+    const std::uint16_t size_w = std::max<std::uint16_t>(read_u16le(data, 8), 1);
+    const std::uint16_t size_h = std::max<std::uint16_t>(read_u16le(data, 10), 1);
     // Reserved for a future rotation/reduce-aware pass; the `read` overload
     // driven below takes neither parameter.
     [[maybe_unused]] const std::uint16_t rotation = read_u16le(data, 12);

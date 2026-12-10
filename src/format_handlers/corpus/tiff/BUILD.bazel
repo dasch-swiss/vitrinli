@@ -1,8 +1,9 @@
 """Seed corpus for the TIFF codec fuzz harness (DEV-7066).
 
-Two tiers: the glob is where `fuzz-corpus-merge` checks minimized-corpus
-coverage growth in (empty today — libFuzzer writes new inputs here once the
-mutation loop finds coverage this seed set doesn't reach); the
+Two tiers: the glob holds committed crash reproducers and is where
+`fuzz-corpus-merge` checks minimized-corpus coverage growth in (libFuzzer
+writes new inputs here once the mutation loop finds coverage this seed set
+doesn't reach); the
 `//test/_test_data` label supplies the hand-picked seeds — the smallest-valid
 TIFF plus the crafted-malformed fixtures already used by the codec's unit
 tests. Those seed fixtures are Git LFS.
