@@ -1,8 +1,8 @@
 """Seed corpus for the JPEG 2000 codec fuzz harness (DEV-7066).
 
 Two tiers: the glob is where `fuzz-corpus-merge` checks minimized-corpus
-coverage growth in (empty today — libFuzzer writes new inputs here once the
-mutation loop finds coverage this seed set doesn't reach); the
+coverage growth in, and where a crash reproducer is committed with its fix
+(Git LFS); the
 `//test/_test_data` label supplies the hand-picked seeds — the smallest-valid
 JP2/JPX fixtures plus a crafted-malformed fixture already used by the codec's
 unit tests. Those seed fixtures are Git LFS.

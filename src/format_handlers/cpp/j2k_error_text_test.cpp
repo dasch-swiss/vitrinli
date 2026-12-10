@@ -160,6 +160,41 @@ TEST_F(J2kErrorText, ConcurrentReadErrorsKeepTheirOwnText)
   }
 }
 
+// Kakadu throws from pull_stripe while the decode's worker threads run; the
+// read must return the stripe-decode error. A wrong teardown order crashes only
+// under some thread timings, so the reads repeat on several threads at once.
+TEST_F(J2kErrorText, RejectedMidDecodeFailsCleanly)
+{
+  const std::string path = sipi::test::data_dir() + "/images/malformed/j2k_rejected_mid_decode.jp2";
+
+  constexpr int kThreads = 8;
+  constexpr int kRounds = 100;
+  std::vector<std::vector<std::string>> seen(kThreads);
+  testing::internal::CaptureStderr();
+  std::vector<std::thread> threads;
+  for (int t = 0; t < kThreads; ++t) {
+    threads.emplace_back([&, t] {
+      for (int i = 0; i < kRounds; ++i) {
+        SipiImage img;
+        const auto r = img.read(path);
+        if (r) {
+          seen[t].emplace_back("read succeeded");
+        } else if (r.error().code() != ErrorCode::kMalformedInput) {
+          seen[t].emplace_back("wrong code: " + r.error().raw_message());
+        } else {
+          seen[t].push_back(r.error().raw_message());
+        }
+      }
+    });
+  }
+  for (auto &thread : threads) { thread.join(); }
+  testing::internal::GetCapturedStderr();
+
+  for (const auto &messages : seen) {
+    for (const auto &message : messages) { EXPECT_NE(message.find("stripe decode failed"), std::string::npos) << message; }
+  }
+}
+
 TEST(J2kWriteColour, TwoColourChannelsWithoutExtraSamplesFailBeforeKakadu)
 {
   constexpr std::size_t nx = 228, ny = 320, nc = 2, bps = 8;
