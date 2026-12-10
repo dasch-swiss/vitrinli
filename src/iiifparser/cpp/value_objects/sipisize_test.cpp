@@ -146,3 +146,18 @@ TEST(SipiSize, PercentHugeValueIsClampedNotUB)
   EXPECT_EQ(w, 32000u);
   EXPECT_EQ(h, 32000u);
 }
+
+// A w,h size below the smallest level stops the width loop at max_reduce; the
+// height loop must still run, or min(reduce_w, reduce_h) collapses to 0 and a
+// JPEG 2000 decodes at full resolution.
+TEST(SipiSize, PixelsXyBelowSmallestLevelUsesMaxReduce)
+{
+  size_t w, h;
+  int reduce = 2;// only levels 0..2 available (divisors 1, 2, 4)
+  bool reduce_only = false;
+  Sipi::SipiSize("10,10").get_size(1000, 1000, w, h, reduce, reduce_only);
+  EXPECT_EQ(reduce, 2);
+  EXPECT_EQ(w, 10u);
+  EXPECT_EQ(h, 10u);
+  EXPECT_FALSE(reduce_only);
+}
