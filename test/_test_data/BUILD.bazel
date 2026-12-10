@@ -31,6 +31,7 @@ filegroup(
 filegroup(
     name = "fuzz_seeds_tiff",
     srcs = [
+        "images/malformed/tiff_cielab_one_sample.tif",
         "images/malformed/tiff_colormap_unsupported_bps.tif",
         "images/malformed/tiff_eight_sample.tif",
         "images/malformed/tiff_exif_make_jp2_roundtrip.tif",

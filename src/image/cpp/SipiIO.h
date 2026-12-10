@@ -69,6 +69,26 @@ inline constexpr std::size_t kMaxDecodeChannels = 32;
   return {};
 }
 
+/*!
+ * Reject a CIELab image with fewer than 3 channels. The CIELab conversion
+ * rewrites channels 1 and 2 (a, b) of every pixel, so a header that declares
+ * CIELab over fewer channels would make it write past the pixel buffer.
+ *
+ * \param nc Number of channels, as read from the file header
+ * \param filepath Path of the file being decoded, for the error message
+ *
+ * \return A `Result` holding no value (`ErrorCode::kMalformedInput`) if nc is
+ * below 3; a value-holding `Result` otherwise.
+ */
+[[nodiscard]] inline Result<void> validate_cielab_channels(std::size_t nc, const std::string &filepath)
+{
+  if (nc < 3) {
+    return std::unexpected(SipiValueError{ ErrorCode::kMalformedInput,
+      "CIELab image declares " + std::to_string(nc) + " channel(s), at least 3 are required: " + filepath });
+  }
+  return {};
+}
+
 enum class ScalingMethod : std::uint8_t { HIGH = 0, MEDIUM = 1, LOW = 2 };
 
 struct ScalingQuality

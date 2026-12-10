@@ -291,3 +291,21 @@ TEST(MalformedTiff, MinIsBlackThreeChannelJpxWriteFailsCleanly)
   EXPECT_EQ(r.error().code(), Sipi::ErrorCode::kWriteFailed);
   std::remove(dst.c_str());
 }
+
+// A CIELab pixel has three samples (L, a, b); the CIELab conversion in
+// `SipiIOTiff::read_image` rewrites samples 1 and 2 of every pixel, so a
+// CIELab TIFF with one sample per pixel would write past the decode buffer.
+// The header must be rejected on both the full read and the metadata-only
+// read, which would otherwise tag the image Lab.
+TEST(MalformedTiff, CieLabWithOneSampleRejectsCleanly)
+{
+  Sipi::SipiImage img;
+  const auto r = img.read(malformed_path("tiff_cielab_one_sample.tif"));
+  ASSERT_FALSE(r.has_value());
+  EXPECT_EQ(r.error().code(), Sipi::ErrorCode::kMalformedInput);
+
+  Sipi::SipiImage meta;
+  const auto m = meta.read_metadata(malformed_path("tiff_cielab_one_sample.tif"));
+  ASSERT_FALSE(m.has_value());
+  EXPECT_EQ(m.error().code(), Sipi::ErrorCode::kMalformedInput);
+}

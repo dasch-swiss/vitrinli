@@ -270,12 +270,55 @@ bool emitTiffIccGarbage(const std::filesystem::path &out_dir)
   return true;
 }
 
+/*!
+ * An 8x8 8-bit TIFF declaring `Photometric=CIELab` with a single sample per
+ * pixel. libtiff writes it as is: it checks the sample count against the
+ * photometric interpretation only for ExtraSamples. A CIELab pixel needs 3
+ * samples (L, a, b), so `SipiIOTiff` must reject the header with
+ * `ErrorCode::kMalformedInput` instead of converting a, b past the buffer.
+ */
+bool emitTiffCieLabOneSample(const std::filesystem::path &out_dir)
+{
+  const auto path = out_dir / "tiff_cielab_one_sample.tif";
+  TIFF *tif = TIFFOpen(path.string().c_str(), "w");
+  if (tif == nullptr) {
+    std::fprintf(stderr, "TIFFOpen failed for %s\n", path.string().c_str());
+    return false;
+  }
+
+  constexpr uint32_t w = 8;
+  constexpr uint32_t h = 8;
+  TIFFSetField(tif, TIFFTAG_IMAGEWIDTH, w);
+  TIFFSetField(tif, TIFFTAG_IMAGELENGTH, h);
+  TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, static_cast<uint16_t>(8));
+  TIFFSetField(tif, TIFFTAG_SAMPLESPERPIXEL, static_cast<uint16_t>(1));
+  TIFFSetField(tif, TIFFTAG_PHOTOMETRIC, static_cast<uint16_t>(PHOTOMETRIC_CIELAB));
+  TIFFSetField(tif, TIFFTAG_PLANARCONFIG, static_cast<uint16_t>(PLANARCONFIG_CONTIG));
+  TIFFSetField(tif, TIFFTAG_COMPRESSION, static_cast<uint16_t>(COMPRESSION_NONE));
+  TIFFSetField(tif, TIFFTAG_ROWSPERSTRIP, h);
+
+  std::vector<uint8_t> row(w);
+  for (uint32_t y = 0; y < h; ++y) {
+    for (uint32_t x = 0; x < w; ++x) { row[x] = static_cast<uint8_t>((x + y) * 16); }
+    if (TIFFWriteScanline(tif, row.data(), y, 0) < 0) {
+      std::fprintf(stderr, "TIFFWriteScanline failed for %s at row %u\n", path.string().c_str(), y);
+      TIFFClose(tif);
+      return false;
+    }
+  }
+
+  TIFFClose(tif);
+  std::printf("  wrote %s (%ux%u, CIELab, 1 sample per pixel)\n", path.filename().string().c_str(), w, h);
+  return true;
+}
+
 const std::vector<Generator> kGenerators{
   { "oversized_dimensions", &emitTiffOversizedDimensions },
   { "colormap_unsupported_bps", &emitTiffColormapUnsupportedBps },
   { "transferfunction_grayscale", &emitTiffTransferFunctionGrayscale },
   { "palette_1bit", &emitTiffPaletteOneBit },
   { "icc_garbage", &emitTiffIccGarbage },
+  { "cielab_one_sample", &emitTiffCieLabOneSample },
 };
 
 }// namespace
