@@ -105,6 +105,7 @@ bazel-coverage *FLAGS='':
         --instrumentation_filter='//src' \
         --features=llvm_coverage_map_format \
         --features=-gcc_coverage_map_format \
+        --experimental_generate_llvm_lcov \
         --test_env=COVERAGE_GCOV_PATH \
         --test_env=LLVM_COV \
         --build_tests_only \
