@@ -4,9 +4,9 @@
 			"arch": "amd64",
 			"dependencies": [
 				{
-					"key": "libc6_2.36-9-p-deb12u14_amd64",
+					"key": "libc6_2.36-9-p-deb12u15_amd64",
 					"name": "libc6",
-					"version": "2.36-9+deb12u14"
+					"version": "2.36-9+deb12u15"
 				},
 				{
 					"key": "libgcc-s1_12.2.0-14-p-deb12u1_amd64",
@@ -23,22 +23,21 @@
 			"name": "tini",
 			"sha256": "7d1947665fa40e55f218fefad773dc6de66458d0b39eaa292cdcadfc7c996632",
 			"urls": [
-				"https://snapshot-cloudflare.debian.org/archive/debian/20261111T000000Z/pool/main/t/tini/tini_0.19.0-1+b3_amd64.deb",
-				"https://snapshot.debian.org/archive/debian/20261111T000000Z/pool/main/t/tini/tini_0.19.0-1+b3_amd64.deb"
+				"https://snapshot-cloudflare.debian.org/archive/debian/20261210T000000Z/pool/main/t/tini/tini_0.19.0-1+b3_amd64.deb",
+				"https://snapshot.debian.org/archive/debian/20261210T000000Z/pool/main/t/tini/tini_0.19.0-1+b3_amd64.deb"
 			],
 			"version": "0.19.0-1+b3"
 		},
 		{
 			"arch": "amd64",
 			"dependencies": [],
-			"key": "libc6_2.36-9-p-deb12u14_amd64",
+			"key": "libc6_2.36-9-p-deb12u15_amd64",
 			"name": "libc6",
-			"sha256": "ba4f88f73dbc3ae9055f3c20f4523bfdbaf1ad13ff95e258924f77d20b4fbedf",
+			"sha256": "292f3899f35d62b04d97a519d099ed474bcf8208b4c2a367a80ed577810c2064",
 			"urls": [
-				"https://snapshot-cloudflare.debian.org/archive/debian/20261111T000000Z/pool/main/g/glibc/libc6_2.36-9+deb12u14_amd64.deb",
-				"https://snapshot.debian.org/archive/debian/20261111T000000Z/pool/main/g/glibc/libc6_2.36-9+deb12u14_amd64.deb"
+				"https://snapshot-cloudflare.debian.org/archive/debian-security/20261210T000000Z/pool/updates/main/g/glibc/libc6_2.36-9+deb12u15_amd64.deb"
 			],
-			"version": "2.36-9+deb12u14"
+			"version": "2.36-9+deb12u15"
 		},
 		{
 			"arch": "amd64",
@@ -47,8 +46,8 @@
 			"name": "libgcc-s1",
 			"sha256": "3016e62cb4b7cd8038822870601f5ed131befe942774d0f745622cc77d8a88f7",
 			"urls": [
-				"https://snapshot-cloudflare.debian.org/archive/debian/20261111T000000Z/pool/main/g/gcc-12/libgcc-s1_12.2.0-14+deb12u1_amd64.deb",
-				"https://snapshot.debian.org/archive/debian/20261111T000000Z/pool/main/g/gcc-12/libgcc-s1_12.2.0-14+deb12u1_amd64.deb"
+				"https://snapshot-cloudflare.debian.org/archive/debian/20261210T000000Z/pool/main/g/gcc-12/libgcc-s1_12.2.0-14+deb12u1_amd64.deb",
+				"https://snapshot.debian.org/archive/debian/20261210T000000Z/pool/main/g/gcc-12/libgcc-s1_12.2.0-14+deb12u1_amd64.deb"
 			],
 			"version": "12.2.0-14+deb12u1"
 		},
@@ -59,8 +58,8 @@
 			"name": "gcc-12-base",
 			"sha256": "1896a2aacf4ad681ff5eacc24a5b0ca4d5d9c9b9c9e4b6de5197bc1e116ea619",
 			"urls": [
-				"https://snapshot-cloudflare.debian.org/archive/debian/20261111T000000Z/pool/main/g/gcc-12/gcc-12-base_12.2.0-14+deb12u1_amd64.deb",
-				"https://snapshot.debian.org/archive/debian/20261111T000000Z/pool/main/g/gcc-12/gcc-12-base_12.2.0-14+deb12u1_amd64.deb"
+				"https://snapshot-cloudflare.debian.org/archive/debian/20261210T000000Z/pool/main/g/gcc-12/gcc-12-base_12.2.0-14+deb12u1_amd64.deb",
+				"https://snapshot.debian.org/archive/debian/20261210T000000Z/pool/main/g/gcc-12/gcc-12-base_12.2.0-14+deb12u1_amd64.deb"
 			],
 			"version": "12.2.0-14+deb12u1"
 		},
@@ -68,9 +67,9 @@
 			"arch": "arm64",
 			"dependencies": [
 				{
-					"key": "libc6_2.36-9-p-deb12u14_arm64",
+					"key": "libc6_2.36-9-p-deb12u15_arm64",
 					"name": "libc6",
-					"version": "2.36-9+deb12u14"
+					"version": "2.36-9+deb12u15"
 				},
 				{
 					"key": "libgcc-s1_12.2.0-14-p-deb12u1_arm64",
@@ -87,22 +86,21 @@
 			"name": "tini",
 			"sha256": "335dee1e36c0bf61f11c9fe9740012966a3183bd50405b73ed19477293c28f7f",
 			"urls": [
-				"https://snapshot-cloudflare.debian.org/archive/debian/20261111T000000Z/pool/main/t/tini/tini_0.19.0-1+b3_arm64.deb",
-				"https://snapshot.debian.org/archive/debian/20261111T000000Z/pool/main/t/tini/tini_0.19.0-1+b3_arm64.deb"
+				"https://snapshot-cloudflare.debian.org/archive/debian/20261210T000000Z/pool/main/t/tini/tini_0.19.0-1+b3_arm64.deb",
+				"https://snapshot.debian.org/archive/debian/20261210T000000Z/pool/main/t/tini/tini_0.19.0-1+b3_arm64.deb"
 			],
 			"version": "0.19.0-1+b3"
 		},
 		{
 			"arch": "arm64",
 			"dependencies": [],
-			"key": "libc6_2.36-9-p-deb12u14_arm64",
+			"key": "libc6_2.36-9-p-deb12u15_arm64",
 			"name": "libc6",
-			"sha256": "01f4330719fd4f65580e16ea5a0527f372fca750e8f588d26deaf09f2d3b1cf4",
+			"sha256": "dff0a62dbb82a2ddb37dfd8e5726e283aa69c8fae4863effb06256a3989d154d",
 			"urls": [
-				"https://snapshot-cloudflare.debian.org/archive/debian/20261111T000000Z/pool/main/g/glibc/libc6_2.36-9+deb12u14_arm64.deb",
-				"https://snapshot.debian.org/archive/debian/20261111T000000Z/pool/main/g/glibc/libc6_2.36-9+deb12u14_arm64.deb"
+				"https://snapshot-cloudflare.debian.org/archive/debian-security/20261210T000000Z/pool/updates/main/g/glibc/libc6_2.36-9+deb12u15_arm64.deb"
 			],
-			"version": "2.36-9+deb12u14"
+			"version": "2.36-9+deb12u15"
 		},
 		{
 			"arch": "arm64",
@@ -111,8 +109,8 @@
 			"name": "libgcc-s1",
 			"sha256": "576926b283613db80168ddf76380a3bd877602778cf0d226caa7bfbfa71eacf3",
 			"urls": [
-				"https://snapshot-cloudflare.debian.org/archive/debian/20261111T000000Z/pool/main/g/gcc-12/libgcc-s1_12.2.0-14+deb12u1_arm64.deb",
-				"https://snapshot.debian.org/archive/debian/20261111T000000Z/pool/main/g/gcc-12/libgcc-s1_12.2.0-14+deb12u1_arm64.deb"
+				"https://snapshot-cloudflare.debian.org/archive/debian/20261210T000000Z/pool/main/g/gcc-12/libgcc-s1_12.2.0-14+deb12u1_arm64.deb",
+				"https://snapshot.debian.org/archive/debian/20261210T000000Z/pool/main/g/gcc-12/libgcc-s1_12.2.0-14+deb12u1_arm64.deb"
 			],
 			"version": "12.2.0-14+deb12u1"
 		},
@@ -123,8 +121,8 @@
 			"name": "gcc-12-base",
 			"sha256": "674cf6cba6d432bd200c45fe866c1652c7a53523cc2e7a613e05bc4abf7b5440",
 			"urls": [
-				"https://snapshot-cloudflare.debian.org/archive/debian/20261111T000000Z/pool/main/g/gcc-12/gcc-12-base_12.2.0-14+deb12u1_arm64.deb",
-				"https://snapshot.debian.org/archive/debian/20261111T000000Z/pool/main/g/gcc-12/gcc-12-base_12.2.0-14+deb12u1_arm64.deb"
+				"https://snapshot-cloudflare.debian.org/archive/debian/20261210T000000Z/pool/main/g/gcc-12/gcc-12-base_12.2.0-14+deb12u1_arm64.deb",
+				"https://snapshot.debian.org/archive/debian/20261210T000000Z/pool/main/g/gcc-12/gcc-12-base_12.2.0-14+deb12u1_arm64.deb"
 			],
 			"version": "12.2.0-14+deb12u1"
 		}
