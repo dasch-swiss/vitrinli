@@ -1,20 +1,20 @@
 ---
-title: "Two codec-boundary gotchas: destroy a Kakadu codestream before its target unwinds, and never read a class type through `&val, sizeof(T)`"
+title: "Codec-boundary gotchas: Kakadu teardown order on the write and the aborted-read paths, and never read a class type through `&val, sizeof(T)`"
 date: 2026-09-08
 category: "architecture"
 component: "cpp_module"
-module: "`SipiIOJ2k::write` (Kakadu `kdu_codestream` / `jpx_target` lifetimes), `Exif::addKeyVal<T>` in `src/metadata/cpp/exif.h`"
+module: "`SipiIOJ2k::write` (Kakadu `kdu_codestream` / `jpx_target` lifetimes), `SipiIOJ2k::read_image` (`KduReadTeardown`: `kdu_thread_env` / `kdu_stripe_decompressor` / `kdu_codestream` after a mid-decode `kdu_exception`), `Exif::addKeyVal<T>` in `src/metadata/cpp/exif.h`"
 problem_type: "resource-lifetime-and-generic-template-misuse"
 severity: "high"
-symptoms: "(1) `sipi convert <tif> out.jpx` segfaulted (exit 139) on a 1x1 MinIsBlack TIFF with three samples per pixel; ASan: heap-use-after-free in `kd_compressed_output::flush_buf` called from `kdu_codestream::destroy()` in the catch of `SipiIOJ2k::write`, freed by `~jpx_target`. (2) Every EXIF ASCII tag read from a TIFF EXIF IFD (DateTimeOriginal, LensMake, LensModel, …) came out as 24 bytes of garbage; a 2025 test comment had blamed 'platform-dependent Exiv2 typing'; ASan flagged the read as container-overflow on the short-string buffer."
-root_cause: "(1) The JPX target was a local inside the `try`; on a Kakadu error, unwinding destroyed it (freeing the codestream's output) before the `catch` destroyed the codestream that flushes into it. (2) A generic `addKeyVal<T>` fed every value to Exiv2 as `(unsigned char *)&val, sizeof(T)`, which is only meaningful for scalar T; for `std::string` it serialises the 24-byte string object."
-tags: [kakadu, kdu_codestream, jpx_target, raii, destructor-order, use-after-free, exiv2, addKeyVal, sizeof, template, std::string, exif, format_handlers, metadata, sipi, cpp]
+symptoms: "(1) `sipi convert <tif> out.jpx` segfaulted (exit 139) on a 1x1 MinIsBlack TIFF with three samples per pixel; ASan: heap-use-after-free in `kd_compressed_output::flush_buf` called from `kdu_codestream::destroy()` in the catch of `SipiIOJ2k::write`, freed by `~jpx_target`. (2) Every EXIF ASCII tag read from a TIFF EXIF IFD (DateTimeOriginal, LensMake, LensModel, …) came out as 24 bytes of garbage; a 2025 test comment had blamed 'platform-dependent Exiv2 typing'; ASan flagged the read as container-overflow on the short-string buffer. (3) The nightly `j2k_roundtrip` fuzz leg: SEGV at address 0 under `kdu_codestream::destroy` called from the read teardown, after `kdu_stripe_decompressor::pull_stripe` threw on corrupt packet data; `sipi convert` on the input crashed 2 times in 300."
+root_cause: "(1) The JPX target was a local inside the `try`; on a Kakadu error, unwinding destroyed it (freeing the codestream's output) before the `catch` destroyed the codestream that flushes into it. (2) A generic `addKeyVal<T>` fed every value to Exiv2 as `(unsigned char *)&val, sizeof(T)`, which is only meaningful for scalar T; for `std::string` it serialises the 24-byte string object. (3) After a Kakadu exception with worker threads, finishing or resetting the stripe decompressor while the `kdu_thread_env` is alive leaves the codestream inconsistent, and destroying it then dereferences null."
+tags: [kakadu, kdu_codestream, jpx_target, kdu_thread_env, kdu_stripe_decompressor, handle_exception, raii, destructor-order, use-after-free, exiv2, addKeyVal, sizeof, template, std::string, exif, format_handlers, metadata, sipi, cpp]
 related:
   - ../debugging/fuzz-leg-reports-one-finding-at-a-time.md
-issue: "DEV-7080"
+issue: "DEV-7080, DEV-8535"
 ---
 
-# Two codec-boundary gotchas: destroy a Kakadu codestream before its target unwinds, and never read a class type through `&val, sizeof(T)`
+# Codec-boundary gotchas: Kakadu teardown order on the write and the aborted-read paths, and never read a class type through `&val, sizeof(T)`
 
 Both from the SIPI fuzz-nightly triage of 2026-09-08 (PR #804). They are unrelated in mechanism
 and share one lesson: **a vendor API's ownership and type contracts are not visible in our code,
@@ -44,8 +44,8 @@ try {
 }
 ```
 
-When Kakadu raised mid-write (here: a MinIsBlack image with three channels, "`jp2_channels`
-indicates more colour channels than the colour space has"), the stack unwound `jpx_out` first.
+When Kakadu raised mid-write (here: a MinIsBlack image with three channels, which Kakadu rejects
+because the channel definitions name more channels than the colour space has), the stack unwound `jpx_out` first.
 `~jpx_target` → `close()` → `~jx_target` → `jx_codestream_target::destroy()` freed the codestream
 target. Then the catch ran `codestream.destroy()`, whose `kd_compressed_output::flush_buf()` read
 the freed target. A comment on the declaration said the JPX target was "deliberately NOT closed on
@@ -70,6 +70,14 @@ ImageUniqueID, …) was stored as the libc++ string object's bytes. A test comme
 had observed the garbage and attributed it to "Exiv2 reports the values as `unsignedByte` rather
 than `asciiString`" — a plausible story that nobody checked against the code.
 
+**Gotcha 3 — Kakadu abort order on a multithreaded read** (DEV-8535, 2026-12-10). In
+`SipiIOJ2k::read_image`, `pull_stripe` throws a `kdu_exception` on corrupt packet data while the
+`kdu_thread_env` workers are running. The read's teardown then finished the stripe decompressor
+and destroyed the env and the codestream, in that order; the decompressor, declared after the
+guard, was reset by its own destructor before the guard ran. `codestream.destroy()` crashed under
+some thread timings: 2 of 300 `sipi convert` runs, 1 in 5 runs of 500 sequential reads, 2 in 10
+runs of 8 threads × 100 reads.
+
 ## Root Cause
 
 1. **Reverse-destruction order across an ownership edge the compiler cannot see.** Kakadu's
@@ -81,6 +89,12 @@ than `asciiString`" — a plausible story that nobody checked against the code.
    reinterprets `&val` is correct exactly for trivially-copyable scalar `T`; a branch that
    recognises `std::string` by `typeid` and then falls through to the same `read` is a bug the
    type system would have caught with `if constexpr`.
+3. **An aborted multithreaded decode has its own teardown order.** Kakadu's documented abort
+   sequence (`kdu_thread_entity::handle_exception`, then `kdu_stripe_decompressor::finish`, then
+   `env.destroy`, then the codestream) still crashed 10 of 20 test runs. A single-threaded decode
+   (`num_threads = 0`) with that sequence was clean 20/20, so the crash needs live workers. The
+   API notes for `kdu_stripe_decompressor::reset` allow a reset after an aborted multithreaded
+   decode once the env is destroyed; that order was clean.
 
 ## Solution
 
@@ -123,6 +137,32 @@ and `kWriteFailed` instead of SIGSEGV. Fixture `tiff_minisblack_three_channel.ti
 `LensModel` string from the existing `exif_lens_specification.tif` fixture. Red without the fix
 (LensModel came back as two garbage bytes), green with it, approval goldens byte-identical.
 
+**Gotcha 3** (DEV-8535): `KduReadTeardown` owns the order, and the decompressor is declared
+before it so its destructor runs after the guard:
+
+```cpp
+    void teardown()
+    {
+      if (done) { return; }
+      done = true;
+      if (exc && env.exists()) {           // a recorded kdu_exception with worker threads
+        env.handle_exception(*exc);
+        env.destroy();
+        decompressor.reset();
+      }
+      if (decompressor.is_active()) { decompressor.finish(); }
+      if (env.exists()) { env.destroy(); }
+      if (codestream.exists()) { codestream.destroy(); }
+      ...
+    }
+```
+
+Every `catch (kdu_exception &exc)` after `decompressor.start` stores `exc` in the guard.
+Clean 60/60 test runs and 0/300 `sipi convert` runs. Test
+`J2kErrorText.RejectedMidDecodeFailsCleanly` (8 threads × 100 reads; it also requires the
+stripe-decode error text, so a rejection before decode cannot pass it), fixture
+`j2k_rejected_mid_decode.jp2`, j2k corpus seed `kdu_teardown_after_decode_error.jp2`.
+
 ## Prevention
 
 - **When a vendor object is created explicitly and another is RAII, put an RAII guard for the
@@ -139,6 +179,16 @@ and `kWriteFailed` instead of SIGSEGV. Fixture `tiff_minisblack_three_channel.ti
 - **A test comment that explains away wrong output is a bug report.** "Platform-dependent Exiv2
   typing" was the previous author's hypothesis for exactly this symptom. Turn such comments into
   failing assertions rather than leaving them as prose.
+- **A teardown crash that needs worker threads needs a concurrent test.** The reproducer crashed
+  once in hundreds of sequential reads; a single sequential read in a test proves nothing. Loop
+  reads across threads and run the target with `--runs_per_test` before calling it fixed or red.
+- **A vendor's documented abort sequence is a starting point, not proof.** Measure it against the
+  reproducer under threads; here it still crashed half the time and a single-threaded scratch run
+  hid that.
+- **A guard that must learn about an exception makes every catch a writer.** Each
+  `catch (kdu_exception)` after `start` must store into the guard; a new catch that forgets
+  reintroduces the crash. The explicit `finish()` on the success path sits outside any `try`, so a
+  throw from it reaches the guard with no exception recorded (an open follow-up).
 - **Sanitizer reports on our own metadata code are real** even when they arrive alongside false
   positives from the fuzz link (see the container-overflow learning): this one was a
   container-overflow too, but on a stack `std::string` our code built, and it reproduced without
@@ -147,9 +197,10 @@ and `kWriteFailed` instead of SIGSEGV. Fixture `tiff_minisblack_three_channel.ti
 ## References
 
 - PR #804, merged 2026-09-08; commits `6cd46ff0` (JPX write guard), `d9c7704d` (EXIF strings).
+- PR #879 (DEV-8535): the read-side `KduReadTeardown` abort order.
 - `src/format_handlers/cpp/SipiIOJ2k.cpp` (`CodestreamGuard`, and the `kdu_teardown` precedent in
   `read_shape`), `src/metadata/cpp/exif.h` (`addKeyVal`).
 - Fixtures: `test/_test_data/images/malformed/tiff_minisblack_three_channel.tif`,
   `test/_test_data/images/unit/exif_lens_specification.tif`.
-- Kakadu: `jpx_target::close()` → `jx_codestream_target::destroy()` (`apps/jp2/jpx.cpp`,
-  `jpx_local.h`), `kd_compressed_output::flush_buf()` (`coresys/compressed/compressed_local.h`).
+- Kakadu API: `jpx_target::close()`, `kdu_codestream::destroy()`,
+  `kdu_thread_entity::handle_exception`, `kdu_stripe_decompressor::finish` / `reset` / `is_active`.
