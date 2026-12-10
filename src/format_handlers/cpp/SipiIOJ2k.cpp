@@ -32,6 +32,7 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <source_location>
 #include <span>
 #include <string>
@@ -479,30 +480,39 @@ Result<bool> SipiIOJ2k::read_image(SipiImage *img,
   kdu_supp::jp2_colour colour;
 
   kdu_core::kdu_codestream codestream;
-  // Multi-threaded decode environment, created below (before decompressor.start)
-  // when num_threads > 0. Owned by KduReadTeardown so its worker threads are
-  // joined ahead of the codestream they read from.
+  // Multi-threaded decode environment, created before decompressor.start when
+  // num_threads > 0, and destroyed by KduReadTeardown.
   kdu_core::kdu_thread_env env;
   kdu_core::kdu_thread_env *env_ref = nullptr;
+  // Must stay declared before kdu_teardown, so the guard's teardown runs before
+  // this destructor's implicit reset.
+  kdu_supp::kdu_stripe_decompressor decompressor;
 
-  // Tears down the Kakadu decode machinery exactly once on every exit path
-  // (normal, throw, and error-return), in the required order: the decode worker
-  // threads first (env), then the codestream, then the compressed source, then
-  // the JPX container. env-before-codestream mirrors Kakadu's own
-  // kdu_buffered_expand demo (env.destroy ahead of codestream.destroy), so no
-  // worker thread outlives the codestream it reads from.
+  // Tears down the Kakadu decode machinery exactly once on every exit path, all
+  // before codestream.destroy(). Every catch of a kdu_exception after
+  // decompressor.start must store it in `exc`: with worker threads the env must
+  // then take the exception and be destroyed before the decompressor is reset,
+  // since finishing it with the env alive makes codestream.destroy() crash.
   struct KduReadTeardown
   {
     kdu_core::kdu_thread_env &env;
+    kdu_supp::kdu_stripe_decompressor &decompressor;
     kdu_core::kdu_codestream &codestream;
     kdu_core::kdu_compressed_source *&input;
     kdu_supp::jpx_source &jpx_in;
+    std::optional<kdu_exception> exc;
     bool done = false;
 
     void teardown()
     {
       if (done) { return; }
       done = true;
+      if (exc && env.exists()) {
+        env.handle_exception(*exc);
+        env.destroy();
+        decompressor.reset();
+      }
+      if (decompressor.is_active()) { decompressor.finish(); }
       if (env.exists()) { env.destroy(); }
       if (codestream.exists()) { codestream.destroy(); }
       if (input != nullptr) { input->close(); }
@@ -510,7 +520,7 @@ Result<bool> SipiIOJ2k::read_image(SipiImage *img,
     }
 
     ~KduReadTeardown() { teardown(); }
-  } kdu_teardown{ env, codestream, input, jpx_in };
+  } kdu_teardown{ env, decompressor, codestream, input, jpx_in, std::nullopt };
 
   jp2_ultimate_src.open(filepath.c_str());
 
@@ -1004,7 +1014,6 @@ Result<bool> SipiIOJ2k::read_image(SipiImage *img,
   // the following code directly converts a 16-Bit jpx into an 8-bit image.
   // In order to retrieve a 16-Bit image, use kdu_uin16 *buffer and the apropriate signature of the pull_stripe method
   //
-  kdu_supp::kdu_stripe_decompressor decompressor;
   try {
     // Multi-threaded decode: one worker per core (mirroring the encode path in
     // write()), so the inverse DWT and sample processing run across all cores.
@@ -1021,7 +1030,8 @@ Result<bool> SipiIOJ2k::read_image(SipiImage *img,
       env_ref = &env;
     }
     decompressor.start(codestream, false, false, env_ref);
-  } catch (kdu_exception&) {
+  } catch (kdu_exception &exc) {
+    kdu_teardown.exc = exc;
     return std::unexpected(kdu_failure(ErrorCode::kMalformedInput,
       "Cannot read JPEG2000 file \"" + filepath + "\": corrupt codestream (decompressor start failed)"));
   }
@@ -1059,7 +1069,8 @@ Result<bool> SipiIOJ2k::read_image(SipiImage *img,
       } else {
         decompressor.pull_stripe(dst, stripe_heights.data(), offsets_p, sample_gaps_p, row_gaps_p);
       }
-    } catch (kdu_exception&) {
+    } catch (kdu_exception &exc) {
+      kdu_teardown.exc = exc;
       log_err("Error while decompressing image: %s.", filepath.c_str());
       return std::unexpected(kdu_failure(ErrorCode::kMalformedInput,
         "Cannot read JPEG2000 file \"" + filepath + "\": corrupt codestream (stripe decode failed)"));
@@ -1088,7 +1099,8 @@ Result<bool> SipiIOJ2k::read_image(SipiImage *img,
           nullptr,
           reinterpret_cast<bool *>(get_signed.data()));
       }
-    } catch (kdu_exception&) {
+    } catch (kdu_exception &exc) {
+      kdu_teardown.exc = exc;
       log_err("Error while decompressing image: %s.", filepath.c_str());
       return std::unexpected(kdu_failure(ErrorCode::kMalformedInput,
         "Cannot read JPEG2000 file \"" + filepath + "\": corrupt codestream (stripe decode failed)"));
@@ -1117,7 +1129,8 @@ Result<bool> SipiIOJ2k::read_image(SipiImage *img,
           nullptr,
           reinterpret_cast<bool *>(get_signed.data()));
       }
-    } catch (kdu_exception&) {
+    } catch (kdu_exception &exc) {
+      kdu_teardown.exc = exc;
       log_err("Error while decompressing image: %s.", filepath.c_str());
       return std::unexpected(kdu_failure(ErrorCode::kMalformedInput,
         "Cannot read JPEG2000 file \"" + filepath + "\": corrupt codestream (stripe decode failed)"));
