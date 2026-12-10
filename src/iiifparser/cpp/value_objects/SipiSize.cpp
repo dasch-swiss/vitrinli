@@ -197,7 +197,7 @@ SipiSize::SizeType
     } else {
       h = static_cast<size_t>(ceilf(img_h_float / static_cast<float>(sf_h)));
 
-      while ((h > ny) && (reduce_w < max_reduce)) {
+      while ((h > ny) && (reduce_h < max_reduce)) {
         sf_h *= 2;
         h = static_cast<size_t>(ceilf(img_h_float / static_cast<float>(sf_h)));
         reduce_h++;
