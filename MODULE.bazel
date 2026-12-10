@@ -556,7 +556,7 @@ crate.spec(package = "form_urlencoded", version = "1")
 # cookie: security floor for RUSTSEC-2026-0594 (private cookie nonces can
 # repeat after fork), fixed in 0.18.3.
 crate.spec(package = "cookie", version = "0.18.3")
-crate.spec(package = "serde_json", version = "1")
+crate.spec(package = "serde_json", version = "1.0.157")
 crate.spec(package = "serde", version = "1", features = ["derive"])
 crate.spec(package = "toml", version = "0.8", default_features = False, features = ["parse"])
 crate.spec(package = "tempfile", version = "3")
