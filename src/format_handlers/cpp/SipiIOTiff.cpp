@@ -1169,6 +1169,12 @@ Result<bool> SipiIOTiff::read_image(SipiImage *img,
       img->setPhoto(static_cast<PhotometricInterpretation>(stmp));
     }
 
+    if (img->getPhoto() == PhotometricInterpretation::CIELAB) {
+      if (auto r = validate_cielab_channels(img->getNc(), filepath); !r) {
+        return std::unexpected(with_tiff_diagnostic(std::move(r).error(), tiff_diag));
+      }
+    }
+
     // With TIFFTAG_JPEGCOLORMODE set to JPEGCOLORMODE_RGB, libtiff's JPEG codec
     // converts YCbCr scanlines to RGB before handing them back; TIFFTAG_PHOTOMETRIC
     // keeps reporting the file's on-disk YCbCr encoding regardless. The image's
