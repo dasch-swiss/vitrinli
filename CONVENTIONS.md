@@ -63,8 +63,10 @@ it) are gated by host-CPU `target_compatible_with`; everything else
 must build on every platform. CI runs the test matrix on all three
 platforms, so a green CI run verifies macOS as well as Linux. Before
 shipping changes to `flake.nix`, `MODULE.bazel`, `BUILD.bazel`, or a
-justfile build recipe, run `just bazel-build` and `just bazel-coverage`
-locally on macOS at minimum.
+justfile build recipe, run `just bazel-build` and `just bazel-test`
+locally on macOS at minimum. `just bazel-coverage` is not part of this
+check: on macOS every Rust test binary that links the instrumented C++
+engine crashes at exit under coverage (DEV-7726).
 
 ## ICC Determinism Invariant
 
@@ -436,7 +438,7 @@ These must be clean before a commit. CI gates each of them, but the Rust lint ga
 |---|---|
 | Rust (`src/server/rust`, `src/cli/rust`, `src/*/rust`, `test/e2e`) | `just bazel-rustfmt-check` and `just bazel-clippy-check` (`-Dwarnings`); fix formatting with `just bazel-rustfmt` |
 | Any code | `just bazel-test` (or the affected targets), green |
-| `flake.nix`, `MODULE.bazel`, a `BUILD.bazel`, a justfile build recipe | `just bazel-build` and `just bazel-coverage`, on macOS at minimum ([Build Completeness Invariant](#build-completeness-invariant)) |
+| `flake.nix`, `MODULE.bazel`, a `BUILD.bazel`, a justfile build recipe | `just bazel-build` and `just bazel-test`, on macOS at minimum ([Build Completeness Invariant](#build-completeness-invariant)) |
 | Rust dependencies (`MODULE.bazel` crate specs, `Cargo.Bazel.lock`) | `just audit` |
 | `test/` | `just test-signal-lint` |
 | Every commit | `just commit-lint` (lints `origin/main..HEAD`) |
