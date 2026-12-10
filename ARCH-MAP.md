@@ -1,7 +1,7 @@
 ---
 dune_map: true
 schema_version: 2
-date: 2026-11-27
+date: 2026-12-10
 ---
 
 # ARCH-MAP.md — Vitrinli
@@ -35,7 +35,7 @@ image formats, whose registry fan-out is documented, not mechanized.
 
 - **Paths:** `:(glob)src/image/**`, `:(glob)src/BUILD.bazel`, `:(glob)src/nsswitch.conf`
 - **Purpose:** The image engine hub — `SipiImage` is the pixel-buffer + metadata value type that orchestrates decode → encode through the format-handler dispatch, and owns the `//src` package's Bazel wiring. Processing operators (crop/scale/rotate/ICC conversion/watermarking/comparison/arithmetic) are not methods on the class — they are free functions in `image_processing`.
-- **Key entities:** `Sipi::SipiImage`, `SipiImage::io` (static handler registry, *defined* in `format_handlers`), `SipiImage::read`/`readSource`/`write`/`getDim` (decode/encode orchestration), `SipiImage::read_metadata` (header and metadata only, no pixel decode; `sipi query` reads with it) over the shared `read_dispatch` (extension first, then every other handler, same `kUnsupportedFormat` error as `read`), the pixel/metadata mutator surface (`setPixel`/`set_pixels`/`setEs`/`setPhoto`/`set_icc`/`setOrientation`/`essential_metadata`), `Sipi::SipiIO` (abstract; pure virtuals `read`, `read_shape`, `read_metadata`, `write`), `SipiImgInfo`, `Sipi::SipiImageError`; `SipiImage::promote_ifd0_copies` (makes the EXIF IFD0 `XMLPacket`/`IPTCNAA` copies the primary XMP/IPTC when those are absent; `write()` and `ffi`'s `rewrite_restricted_metadata` call it, so a pre-write metadata edit must call it first)
+- **Key entities:** `Sipi::SipiImage`, `SipiImage::io` (static handler registry, *defined* in `format_handlers`), `SipiImage::read`/`readSource`/`write`/`getDim` (decode/encode orchestration), `SipiImage::read_metadata` (header and metadata only, no pixel decode; `sipi query` reads with it) over the shared `read_dispatch` (extension first, then every other handler, same `kUnsupportedFormat` error as `read`), the pixel/metadata mutator surface (`setPixel`/`set_pixels`/`setEs`/`setPhoto`/`set_icc`/`setOrientation`/`essential_metadata`), `Sipi::SipiIO` (abstract; pure virtuals `read`, `read_shape`, `read_metadata`, `write`), `SipiImgInfo`, `Sipi::SipiImageError`, `validate_cielab_channels` (`SipiIO.h`: a reader that would commit `CIELAB` over fewer than 3 channels returns `kMalformedInput` with it); `SipiImage::promote_ifd0_copies` (makes the EXIF IFD0 `XMLPacket`/`IPTCNAA` copies the primary XMP/IPTC when those are absent; `write()` and `ffi`'s `rewrite_restricted_metadata` call it, so a pre-write metadata edit must call it first)
 - **Public interface:** `SipiImage` (via `//src/image`), `SipiIO`; consumed by `format_handlers`, `image_processing`, `ffi` (including the `sipi_image_*` handles behind the Lua `SipiImage` bindings), and `cli`.
 - **Local-context kit:** `src/image/cpp/SipiImage.h`, `src/image/cpp/SipiImage.cpp`, `src/image/cpp/SipiIO.h`, `src/image/BUILD.bazel`, `src/BUILD.bazel` (the `:sipi_lib` target), `src/format_handlers/cpp/format_registry.cpp` (where `io` is defined), `docs/adr/0007-sipiimage-decomposition.md`, `CONVENTIONS.md`
 - **Depends on:** error, metadata, iiifparser, format_handlers (`:output_sink` only), util, logging, observability, throttling
@@ -45,7 +45,7 @@ image formats, whose registry fan-out is documented, not mechanized.
   - The four codec handlers mutate `SipiImage` only through its public mutator surface (`pixels_writable()` plus the metadata/geometry setters) — no `friend` declarations remain; the sole surviving friend is `operator<<`. *Enforcement: `structure`* (the mutator surface is a normal public API, not a language reach-in).
   - `image_processing` depends one-way on `//src/image`; `//src/image` never depends back — a facade method forwarding to a free function in `image_processing` would reintroduce the cycle the extraction removes. *Enforcement: `structure`* (`bazel query 'somepath(//src/image, //src/image_processing)'` is empty; see the `image_processing` entry for the CI-only caveat on running this locally).
 - **Durable state:** `SipiImage::io` (static registry, single writer = `format_registry.cpp`).
-- **Fingerprint:** `163c1524b114`
+- **Fingerprint:** `53f2b5748c7b`
 
 ### image_processing
 
@@ -129,9 +129,12 @@ engine-side memory budget under one component. Supersedes the former
   - The JPEG writer owns the one-segment fit policy: a metadata block that `Exif::exifBytes(limit)` or `Xmp::split_extended` cannot fit is left out with a `log_warn` naming block, size and reason, and the write succeeds; those functions only report `kWriteFailed`. *Enforcement: `static-analysis`* (`formats_test` `JpegMetadataSegments.*LeftOutWithAWarning`).
   - The JPEG reader joins ExtendedXMP with `Xmp::merge_extended`; it and `Xmp::split_extended` are the two halves of one segment format and one 16 MiB cap, so a change to either changes both. *Enforcement: `static-analysis`* (`formats_test` `JpegMetadataSegments.LargeXmpIsSplit*` round trip).
   - Kakadu error text is per thread (`thread_local` in `KduSipiError`): a returned J2K error carries the text Kakadu raised on the calling thread only; text raised on a `kdu_thread_env` worker is logged but not returned. *Enforcement: `review`* (the `kdu_failure` comment).
+  - A JPEG 2000 read that Kakadu aborts tears down through the `KduReadTeardown` guard in `SipiIOJ2k::read_image`: every `catch (kdu_exception)` after `decompressor.start` stores the exception in the guard, which then hands it to the thread env, destroys the env and resets the decompressor before destroying the codestream. Finishing the decompressor with the env alive crashes `codestream.destroy()` under some thread timings. *Enforcement: `static-analysis`* (`formats_test` `J2kErrorText.RejectedMidDecodeFailsCleanly`, threaded, and the `j2k_*_fuzz` corpus replay) plus *`review`* for a new catch site (the guard's comment).
+  - The TIFF reader rejects a `CIELAB` photometric interpretation with fewer than 3 samples per pixel before any pixel decode, since the CIELab conversion indexes 3 channels per pixel. *Enforcement: `static-analysis`* (`formats_test` `MalformedTiff.CieLabWithOneSampleRejectsCleanly`, also under the CI sanitizer job).
+  - The codec fuzz harnesses feed only requests the production boundary can produce (e.g. `w,h` sides of at least 1, which both IIIF parsers enforce); a finding outside that domain is a harness bug, not an engine bug. *Enforcement: `review`* (`docs/src/development/fuzzing.md`).
   - Adding a format touches a shared registry + dispatch fan-out (~4 sites across 3 files, listed by `tools/format-handlers-fanout.sh`). *Enforcement: `docs-only`* (DUNE-005 deferred a descriptor table until a real 5th format; ADR-0006 is the prior art to check first).
 - **Durable state:** `SipiImage::io` (single writer here); no runtime state.
-- **Fingerprint:** `ce1c580c19f1`
+- **Fingerprint:** `2118b43ba641`
 
 ### iiifparser
 
@@ -148,7 +151,7 @@ engine-side memory budget under one component. Supersedes the former
   - `rust/iiif_parser` is FFI-free: `bazel query 'deps(...)'` shows no `//src/ffi:sipi_ffi` and no C++ engine, so it needs no `_CPP_STDLIB_LINK` and is sanitizer-eligible (untagged). *Enforcement: `structure`* (Bazel dep set). The domain→FFI `From` impls in `server/rust/ffi.rs` are exhaustive matches, never `as` casts. *Enforcement: `static-analysis`* (a new variant fails to compile; per-variant mapping test).
   - `fuzz/` holds the repo's only **C++→Rust** link (`shim.rs` → `fuzz_target.cc`); every other FFI edge is Rust→C++. It exists because libFuzzer's entry point is C and `rules_fuzzing` is a C++/Java rule set. Nothing outside the package can depend on the shim, so the one-way shell→seam→engine direction still holds for everything that ships. *Enforcement: `structure`* (both targets are `testonly` and the package grants no default visibility, so a dep from outside fails analysis). `--config=fuzz` is Linux-only; the default `replay` engine keeps the target building and corpus-replaying on every platform. *Enforcement: `structure`* (the `//src/...` test sweeps pick up the replay test).
 - **Durable state:** `SipiSize::limitdim` (static compile-time constant, no writer).
-- **Fingerprint:** `08f266514992`
+- **Fingerprint:** `4d0c8ea71024`
 
 ### metadata
 
