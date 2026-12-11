@@ -493,6 +493,7 @@ Result<bool> SipiIOJ2k::read_image(SipiImage *img,
   // decompressor.start must store it in `exc`: with worker threads the env must
   // then take the exception and be destroyed before the decompressor is reset,
   // since finishing it with the env alive makes codestream.destroy() crash.
+  // teardown() runs from the destructor, so no kdu_exception may escape it.
   struct KduReadTeardown
   {
     kdu_core::kdu_thread_env &env;
@@ -512,7 +513,17 @@ Result<bool> SipiIOJ2k::read_image(SipiImage *img,
         env.destroy();
         decompressor.reset();
       }
-      if (decompressor.is_active()) { decompressor.finish(); }
+      if (decompressor.is_active()) {
+        try {
+          decompressor.finish();
+        } catch (kdu_exception &e) {
+          if (env.exists()) {
+            env.handle_exception(e);
+            env.destroy();
+          }
+          decompressor.reset();
+        }
+      }
       if (env.exists()) { env.destroy(); }
       if (codestream.exists()) { codestream.destroy(); }
       if (input != nullptr) { input->close(); }
@@ -1138,11 +1149,16 @@ Result<bool> SipiIOJ2k::read_image(SipiImage *img,
     break;
   }
   default: {
-    decompressor.finish();
     return std::unexpected(unsupported_bps_error(*img, filepath));
   }
   }
-  decompressor.finish();
+  try {
+    decompressor.finish();
+  } catch (kdu_exception &exc) {
+    kdu_teardown.exc = exc;
+    return std::unexpected(kdu_failure(ErrorCode::kMalformedInput,
+      "Cannot read JPEG2000 file \"" + filepath + "\": corrupt codestream (stripe decompressor finish failed)"));
+  }
   kdu_teardown.teardown();
 
   if (subsampled && do_roi) {
@@ -1222,7 +1238,7 @@ Result<SipiImgInfo> SipiIOJ2k::read_shape(const std::string &filepath)
   // Same exactly-once teardown as in read(): a corrupt file makes
   // codestream.create() (or set_fussy header parsing) throw a kdu_exception,
   // and the sources must not leak on that path.
-  struct KduReadTeardown
+  struct KduCodestreamTeardown
   {
     kdu_core::kdu_codestream &codestream;
     kdu_core::kdu_compressed_source *&input;
@@ -1238,7 +1254,7 @@ Result<SipiImgInfo> SipiIOJ2k::read_shape(const std::string &filepath)
       jpx_in.close();
     }
 
-    ~KduReadTeardown() { teardown(); }
+    ~KduCodestreamTeardown() { teardown(); }
   } kdu_teardown{ codestream, input, jpx_in };
 
   jp2_ultimate_src.open(filepath.c_str());
@@ -1356,7 +1372,7 @@ Result<SipiImgInfo> SipiIOJ2k::read_shape(const std::string &filepath)
 
   // Corrupt or truncated input makes create()/header parsing raise a Kakadu
   // error, which KduSipiError::flush throws as a kdu_exception. Convert it to
-  // a SipiValueError; KduReadTeardown tears down the codestream + source, so
+  // a SipiValueError; KduCodestreamTeardown tears down the codestream + source, so
   // the engine reports an enriched error rather than a bare kdu_exception, and
   // no source is leaked on the failure path. The subsequent siz->get(...)
   // shape reads parse the same header, so they stay inside the same guarded
