@@ -3,6 +3,7 @@
  * contributors. SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+#include <algorithm>
 #include <cassert>
 #include <cstdlib>
 
@@ -171,6 +172,7 @@ SipiSize::SizeType
     bool exact_match_w = true;
     if (nx > img_w) {
       if (!upscaling) throw SipiSizeError(400, "Upscaling not allowed!");
+      exact_match_w = false;
     } else {
       w = static_cast<size_t>(ceilf(img_w_float / static_cast<float>(sf_w)));
 
@@ -194,6 +196,7 @@ SipiSize::SizeType
     bool exact_match_h = true;
     if (ny > img_h) {
       if (!upscaling) throw SipiSizeError(400, "Upscaling not allowed!");
+      exact_match_h = false;
     } else {
       h = static_cast<size_t>(ceilf(img_h_float / static_cast<float>(sf_h)));
 
@@ -338,11 +341,13 @@ SipiSize::SizeType
       break;
     }
 
-    int sf = 1 << reduce;
+    // 1 << shift on int is defined only for shift < 31.
+    const int shift = std::min(reduce, 30);
+    const int sf = 1 << shift;
 
     w = static_cast<size_t>(ceilf(img_w_float / static_cast<float>(sf)));
     h = static_cast<size_t>(ceilf(img_h_float / static_cast<float>(sf)));
-    reduce_p = std::min(reduce, max_reduce);
+    reduce_p = std::min(shift, max_reduce);
     break;
   }
 

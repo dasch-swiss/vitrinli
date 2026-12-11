@@ -1,3 +1,5 @@
+#include <tuple>
+
 #include "gtest/gtest.h"
 
 #include "iiifparser/SipiSize.h"
@@ -160,4 +162,48 @@ TEST(SipiSize, PixelsXyBelowSmallestLevelUsesMaxReduce)
   EXPECT_EQ(w, 10u);
   EXPECT_EQ(h, 10u);
   EXPECT_FALSE(reduce_only);
+}
+
+// A JPEG 2000 read skips the scale step when reduce_only is set, so a side above
+// the image must never count as an exact reduce match.
+TEST(SipiSize, PixelsXyUpscaleIsNotReduceOnly)
+{
+  for (const auto &[spec, want_w, want_h] : {std::tuple{"^1024,1024", 1024u, 1024u},
+         std::tuple{"^1024,512", 1024u, 512u},
+         std::tuple{"^512,1024", 512u, 1024u}}) {
+    SCOPED_TRACE(spec);
+    size_t w, h;
+    int reduce = 10000;
+    bool reduce_only = true;
+    Sipi::SipiSize(spec).get_size(512, 512, w, h, reduce, reduce_only);
+    EXPECT_FALSE(reduce_only);
+    EXPECT_EQ(reduce, 0);
+    EXPECT_EQ(w, want_w);
+    EXPECT_EQ(h, want_h);
+  }
+}
+
+TEST(SipiSize, PixelsXyExactFullSizeStaysReduceOnly)
+{
+  size_t w, h;
+  int reduce = 10000;
+  bool reduce_only = false;
+  Sipi::SipiSize("^512,512").get_size(512, 512, w, h, reduce, reduce_only);
+  EXPECT_TRUE(reduce_only);
+  EXPECT_EQ(reduce, 0);
+}
+
+// get_size computes 1 << reduce, which is defined on int only below 31.
+TEST(SipiSize, ReduceAboveThirtyClampsTheShift)
+{
+  for (const char *spec : {"red:31", "red:64"}) {
+    SCOPED_TRACE(spec);
+    size_t w, h;
+    int reduce = 10000;
+    bool reduce_only = false;
+    Sipi::SipiSize(spec).get_size(400, 300, w, h, reduce, reduce_only);
+    EXPECT_EQ(w, 1u);
+    EXPECT_EQ(h, 1u);
+    EXPECT_EQ(reduce, 30);
+  }
 }

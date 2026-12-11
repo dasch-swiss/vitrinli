@@ -1325,21 +1325,8 @@ fn size_upscale_height() {
 
 #[test]
 fn size_upscale_exact() {
-    // ^w,h with dimensions larger than original
-    let srv = server();
-    let resp = client()
-        .get(format!(
-            "{}/unit/lena512.jp2/full/^1024,1024/0/default.jpg",
-            srv.base_url
-        ))
-        .send()
-        .expect("GET ^1024,1024 failed");
-    let status = resp.status().as_u16();
-    assert!(
-        status == 200 || status == 501,
-        "^w,h upscale should return 200 or 501, got {}",
-        status
-    );
+    let dims = fetch_image_dimensions("/unit/lena512.jp2/full/^1024,1024/0/default.jpg");
+    assert_eq!(dims, (1024, 1024));
 }
 
 #[test]

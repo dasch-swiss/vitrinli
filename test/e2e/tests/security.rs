@@ -256,12 +256,22 @@ fn error_no_path_disclosure() {
 
 #[test]
 fn decompression_bomb_rejection() {
-    // Request an image that would decompress to extreme dimensions.
-    // We can't easily create a decompression bomb test fixture, so instead
-    // test that extreme IIIF size requests are rejected.
-    let srv = server();
+    // The memory budget that refuses an extreme upscale is enforced only in
+    // advanced admission mode; the fixed envelope keeps the outcome independent
+    // of the host's RAM. Its own cache directory, for the reason given in
+    // `public_hosts_allowlist_substitutes_hostile_forwarded_host`.
+    let srv = SipiServer::start_env(
+        "config/sipi.e2e-test-config.lua",
+        &test_data_dir(),
+        &[
+            "--admission-mode",
+            "advanced",
+            "--memory-limit",
+            "1073741824",
+        ],
+        &[("SIPI_CACHE_DIR", "./cache_upscale_bomb")],
+    );
 
-    // Request upscaling to extreme dimensions (100000x100000)
     let resp = client()
         .get(format!(
             "{}/unit/lena512.jp2/full/^100000,100000/0/default.jpg",
@@ -269,16 +279,13 @@ fn decompression_bomb_rejection() {
         ))
         .send()
         .expect("extreme upscale request failed");
-
-    let status = resp.status().as_u16();
-    // Server should reject or handle gracefully — not OOM
-    assert!(
-        status == 400 || status == 500 || status == 200,
-        "extreme upscale should be handled gracefully, got {}",
-        status
+    assert_eq!(
+        resp.status().as_u16(),
+        413,
+        "an upscale whose output exceeds the memory budget must be refused"
     );
 
-    // Verify server still responsive after potential OOM pressure
+    // A refused request must not wedge the server.
     let health = client()
         .get(format!(
             "{}/unit/lena512.jp2/full/max/0/default.jpg",
