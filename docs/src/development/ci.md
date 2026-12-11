@@ -38,7 +38,11 @@ merge it.
 ## Pull request CI
 
 Workflow: `.github/workflows/ci.yml`. Trigger: `pull_request` plus
-manual `workflow_dispatch`. No Nix anywhere in this workflow — every
+manual `workflow_dispatch`. A draft PR runs no job: every job is
+skipped, which satisfies the required checks, and marking the PR ready
+for review (`ready_for_review`) starts the full run. Run CI on a draft
+by dispatching the workflow on its branch
+(`gh workflow run ci.yml --ref <branch>`). No Nix anywhere in this workflow — every
 job provisions Bazel and `just` on a plain GitHub-hosted runner via
 the `.github/actions/ci-setup` composite action (see "CI environment
 provisioning" below). Nix remains the local dev-shell provisioner only.

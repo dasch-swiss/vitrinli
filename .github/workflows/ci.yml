@@ -40,9 +40,13 @@
 
 name: ci
 
+# A draft PR runs no job: every job is skipped (a skipped required check
+# satisfies the ruleset, and a draft cannot merge), and marking the PR ready
+# (`ready_for_review`) starts the full run. To run CI on a draft, dispatch the
+# workflow on its branch.
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -61,6 +65,7 @@ jobs:
   # as skipped, which satisfies a branch-protection ruleset.
   changes:
     name: changes
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     outputs:
       native: ${{ steps.filter.outputs.native }}
@@ -93,6 +98,7 @@ jobs:
           fi
 
   test:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ${{ matrix.runs-on }}
     name: test / ${{ matrix.platform }}
     permissions:
@@ -296,6 +302,7 @@ jobs:
   # `docs/src/development/rbe-write-pressure.md`.
   sanitizer:
     needs: changes
+    # Skipped on a draft through `needs`: a skipped `changes` skips this job.
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.native == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -352,6 +359,7 @@ jobs:
   # signals only a server it spawned, CONVENTIONS.md § Testing Conventions).
   docs:
     name: docs
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     concurrency:
       group: ${{ github.workflow }}-docs-${{ github.head_ref || github.run_id }}
@@ -381,7 +389,7 @@ jobs:
   # commits via commitlint-rs. See docs/src/development/commit-conventions.md.
   commit-lint:
     name: commit-lint
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     concurrency:
       group: ${{ github.workflow }}-commit-lint-${{ github.head_ref || github.run_id }}
@@ -401,6 +409,7 @@ jobs:
   # suite included. See `just audit`.
   dependency-audit:
     name: dependency-audit
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     concurrency:
       group: ${{ github.workflow }}-dependency-audit-${{ github.head_ref || github.run_id }}
