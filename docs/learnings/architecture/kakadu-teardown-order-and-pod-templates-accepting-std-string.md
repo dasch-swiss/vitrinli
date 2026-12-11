@@ -11,7 +11,7 @@ root_cause: "(1) The JPX target was a local inside the `try`; on a Kakadu error,
 tags: [kakadu, kdu_codestream, jpx_target, kdu_thread_env, kdu_stripe_decompressor, handle_exception, raii, destructor-order, use-after-free, exiv2, addKeyVal, sizeof, template, std::string, exif, format_handlers, metadata, sipi, cpp]
 related:
   - ../debugging/fuzz-leg-reports-one-finding-at-a-time.md
-issue: "DEV-7080, DEV-8535"
+issue: "DEV-7080, DEV-8535, DEV-8538, DEV-8543"
 ---
 
 # Codec-boundary gotchas: Kakadu teardown order on the write and the aborted-read paths, and never read a class type through `&val, sizeof(T)`
@@ -150,14 +150,29 @@ before it so its destructor runs after the guard:
         env.destroy();
         decompressor.reset();
       }
-      if (decompressor.is_active()) { decompressor.finish(); }
+      if (decompressor.is_active()) {
+        try {
+          decompressor.finish();
+        } catch (kdu_exception &e) {       // same abort order; nothing escapes the destructor
+          if (env.exists()) {
+            env.handle_exception(e);
+            env.destroy();
+          }
+          decompressor.reset();
+        }
+      }
       if (env.exists()) { env.destroy(); }
       if (codestream.exists()) { codestream.destroy(); }
       ...
     }
 ```
 
-Every `catch (kdu_exception &exc)` after `decompressor.start` stores `exc` in the guard.
+Every `catch (kdu_exception &exc)` after `decompressor.start` stores `exc` in the guard, the
+success path's own `decompressor.finish()` included (DEV-8538): it sits in a `try` that records
+the exception and returns `kMalformedInput`, so no Kakadu error from either finish reaches the
+caller or terminates the process. The unsupported-bit-depth exit leaves the finish to the guard.
+The `read_shape` guard, which owns only the codestream and its source, is `KduCodestreamTeardown`
+(DEV-8543), so each name says what the guard tears down.
 Clean 60/60 test runs and 0/300 `sipi convert` runs. Test
 `J2kErrorText.RejectedMidDecodeFailsCleanly` (8 threads × 100 reads; it also requires the
 stripe-decode error text, so a rejection before decode cannot pass it), fixture
@@ -187,8 +202,9 @@ stripe-decode error text, so a rejection before decode cannot pass it), fixture
   hid that.
 - **A guard that must learn about an exception makes every catch a writer.** Each
   `catch (kdu_exception)` after `start` must store into the guard; a new catch that forgets
-  reintroduces the crash. The explicit `finish()` on the success path sits outside any `try`, so a
-  throw from it reaches the guard with no exception recorded (an open follow-up).
+  reintroduces the crash. That includes the success path's explicit `finish()`, and the guard's
+  own `finish()` catches too: a destructor is `noexcept`, so a throw escaping it calls
+  `std::terminate`.
 - **Sanitizer reports on our own metadata code are real** even when they arrive alongside false
   positives from the fuzz link (see the container-overflow learning): this one was a
   container-overflow too, but on a stack `std::string` our code built, and it reproduced without
