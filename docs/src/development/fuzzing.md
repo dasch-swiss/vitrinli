@@ -114,10 +114,16 @@ as an uncaught-exception finding.
 
 The shape probe (`read_shape`) always runs, on every input — the full second
 step, `read`, does not. The harness estimates the decode buffer implied by the
-probe's geometry and skips `read` entirely once that estimate exceeds 512 MiB
-(`kMaxHarnessDecodeBytes` in `codec_fuzz_harness.h`); container/header parsing
-coverage is untouched by the skip, since `read_shape` is where that coverage
-lives.
+probe's geometry and skips `read` entirely once that estimate exceeds
+`kMaxHarnessDecodeBytes` (`codec_fuzz_harness.h`), 64 MiB; container/header
+parsing coverage is untouched by the skip, since `read_shape` is where that
+coverage lives.
+
+The cap is sized for time, not memory: an admitted decode must finish well
+inside the per-input `-timeout` in the slowest configuration that runs the
+harness, the `-O0` ASan-paired pass. A larger geometry adds no coverage, since
+more scanlines run the same code. The measured cost per MB and the timeout
+arithmetic live in the comment above `kMaxHarnessDecodeBytes`.
 
 The budget exists because `validate_decode_dims` (`src/image/cpp/SipiIO.h`)
 caps each dimension and the channel count individually, but never their
