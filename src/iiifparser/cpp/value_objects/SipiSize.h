@@ -192,7 +192,8 @@ public:
    * \param[in,out] reduce_p Reduce parameter (especially for J2K images with resolution pyramid). As
    * input specifiy the maximal reduce factor that is allowed (-1 if no limit), as output the optimal
    * reduce factor is returned.
-   * \param[out] redonly_p True, if scaling can be made with the reduce parameter only
+   * \param[out] redonly_p True, if scaling can be made with the reduce parameter only. Never true
+   * for an upscale: a JPEG 2000 read skips its scale step when it is set.
    *
    * \returns enum SizeType which indicates how the size was specified
    */

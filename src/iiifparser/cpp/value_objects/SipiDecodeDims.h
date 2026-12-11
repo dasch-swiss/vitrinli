@@ -23,7 +23,7 @@ struct DecodeDims {
   size_t width{0};       ///< decode buffer width (after the Decode level + Region)
   size_t height{0};      ///< decode buffer height (after the Decode level + Region)
   int reduce{0};         ///< DWT reduce level = Decode level (0 = full resolution)
-  bool reduce_only{false}; ///< true if scaling can be done entirely at the Decode level (no post-scale needed)
+  bool reduce_only{false}; ///< true if scaling can be done entirely at the Decode level (no post-scale needed); never for an upscale
   size_t out_w{0};       ///< requested output width (after scale, before rotation)
   size_t out_h{0};       ///< requested output height (after scale, before rotation)
   size_t region_x{0};    ///< Region origin x in source coords
