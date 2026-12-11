@@ -652,6 +652,9 @@ std::vector<T> separateToContig(std::vector<T> &&inbuf, uint32_t nx, uint32_t ny
   return tmpptr;
 }
 
+// `T` and `out` are sized by `read_image` from the first IFD; the current
+// directory may be a pyramid level, which `read_image` admits only when its
+// samples decode to the same element width.
 template<typename T>
 static Result<void>
   read_standard_data(TIFF *tif, int32_t roi_x, int32_t roi_y, uint32_t roi_w, uint32_t roi_h, std::span<T> out)
@@ -687,6 +690,14 @@ static Result<void>
     black = 0xff;// 0b0 -> 0xff
     white = 0x00;// 0b1 -> 0x00
   }
+
+  // Each per-depth switch below rejects a depth it does not unpack; copying
+  // nothing would return an all-zero image as a successful read.
+  const auto unsupported_bps = [&] {
+    return std::unexpected(SipiValueError{ ErrorCode::kUnsupportedFormat,
+      std::to_string(bps) + " bits/sample not supported, dimensions=" + std::to_string(nx) + "x" + std::to_string(ny)
+        + ", channels=" + std::to_string(nc) });
+  };
 
   uint32_t psiz;
   if (bps <= 8) {// 1, 4, 8 bit -> 8 bit
@@ -744,7 +755,8 @@ static Result<void>
         case 16:
           std::memcpy(out.data() + nc * (i - roi_y) * roi_w, scanline.get() + nc * roi_x * psiz, nc * roi_w * psiz);
           break;
-        default:;
+        default:
+          return unsupported_bps();
         }
       }
     } else if (planar == PLANARCONFIG_SEPARATE) {// RRRRR…RRR GGGGG…GGGG BBBBB…BBB
@@ -780,7 +792,8 @@ static Result<void>
           case 16:
             std::memcpy(inbuf.data() + (c * roi_h + (i - roi_y)) * roi_w, scanline.get() + roi_x * psiz, roi_w * psiz);
             break;
-          default:;
+          default:
+            return unsupported_bps();
           }
         }
       }
@@ -820,7 +833,8 @@ static Result<void>
           case 16:
             std::memcpy(out.data() + nc * (i - roi_y) * roi_w, scanline.get() + nc * roi_x * psiz, nc * roi_w * psiz);
             break;
-          default:;
+          default:
+            return unsupported_bps();
           }
         }
       }
@@ -860,7 +874,8 @@ static Result<void>
                 scanline.get() + roi_x * psiz,
                 roi_w * psiz);
               break;
-            default:;
+            default:
+              return unsupported_bps();
             }
           }
         }
@@ -872,6 +887,9 @@ static Result<void>
   return {};
 }
 
+// `T` and `out` are sized by `read_image` from the first IFD; the current
+// directory may be a pyramid level, which `read_image` admits only when its
+// samples decode to the same element width.
 template<typename T>
 static Result<void>
   read_tiled_data(TIFF *tif, int32_t roi_x, int32_t roi_y, uint32_t roi_w, uint32_t roi_h, std::span<T> out)
@@ -1497,7 +1515,28 @@ Result<bool> SipiIOTiff::read_image(SipiImage *img,
       size->get_size(w, h, out_w, out_h, reduce, redonly);
 
       level = select_pyramid_level(resolutions, reduce);
-      TIFFSetDirectory(tif, level);
+      const bool level_selected = TIFFSetDirectory(tif, level) == 1;
+      if (level > 0) {
+        if (!level_selected) {
+          return std::unexpected(with_tiff_diagnostic(
+            SipiValueError{ ErrorCode::kMalformedInput,
+              "TIFFSetDirectory failed for pyramid level " + std::to_string(level) + " in file " + filepath },
+            tiff_diag));
+        }
+        // The decode buffer's element type comes from the first IFD; a level
+        // that decodes to the other element width (8-bit against 16-bit
+        // samples) would overflow or half-fill it. Bit depths within one
+        // width (1, 4, 8) are expanded to 8 bits and stay valid.
+        uint16_t level_bps;
+        TIFF_GET_FIELD(tif, TIFFTAG_BITSPERSAMPLE, &level_bps, 8);
+        if ((level_bps <= 8) != (img->getBps() <= 8)) {
+          return std::unexpected(with_tiff_diagnostic(
+            SipiValueError{ ErrorCode::kMalformedInput,
+              "Pyramid level " + std::to_string(level) + " has " + std::to_string(level_bps)
+                + " bits/sample, the first IFD " + std::to_string(img->getBps()) + ", in file " + filepath },
+            tiff_diag));
+        }
+      }
       set_jpeg_colormode_if_jpeg(tif);
 
       img->set_geometry(resolutions[level].width, resolutions[level].height, img->getNc(), img->getBps());

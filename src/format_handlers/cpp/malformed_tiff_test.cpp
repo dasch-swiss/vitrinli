@@ -18,11 +18,13 @@
 
 #include "error/SipiValueError.h"
 #include "iiifparser/SipiRegion.h"
+#include "iiifparser/SipiSize.h"
 #include "image/SipiImage.h"
 #include "test_paths.h"
 
 #include <cstdio>
 #include <memory>
+#include <string>
 
 namespace {
 
@@ -308,4 +310,58 @@ TEST(MalformedTiff, CieLabWithOneSampleRejectsCleanly)
   const auto m = meta.read_metadata(malformed_path("tiff_cielab_one_sample.tif"));
   ASSERT_FALSE(m.has_value());
   EXPECT_EQ(m.error().code(), Sipi::ErrorCode::kMalformedInput);
+}
+
+// A sized read selects a pyramid level, but `SipiIOTiff::read_image` sizes the
+// decode buffer from the first IFD. A level whose samples decode to a
+// different element width than the first IFD's (8-bit against 16-bit) must be
+// rejected before any pixel is decoded.
+namespace {
+
+void expect_pyramid_level_rejected(const char *fixture, Sipi::ErrorCode code, const char *message)
+{
+  Sipi::SipiImage img;
+  const auto size = std::make_shared<Sipi::SipiSize>("32,32");
+  const auto r = img.read(malformed_path(fixture), nullptr, size);
+  ASSERT_FALSE(r.has_value());
+  EXPECT_EQ(r.error().code(), code);
+  EXPECT_NE(r.error().diagnostic_message().find(message), std::string::npos)
+    << r.error().diagnostic_message();
+}
+
+}// namespace
+
+TEST(MalformedTiff, PyramidLevelBitDepthMismatchRejectsCleanly)
+{
+  expect_pyramid_level_rejected(
+    "tiff_pyramid_level_bps_mismatch.tif", Sipi::ErrorCode::kMalformedInput, "Pyramid level 1");
+}
+
+TEST(MalformedTiff, PyramidLevelBitDepthMismatchTiledRejectsCleanly)
+{
+  expect_pyramid_level_rejected(
+    "tiff_pyramid_level_bps_mismatch_tiled.tif", Sipi::ErrorCode::kMalformedInput, "Pyramid level 1");
+}
+
+TEST(MalformedTiff, PyramidLevelNarrowerBitDepthRejectsCleanly)
+{
+  expect_pyramid_level_rejected(
+    "tiff_pyramid_level_bps_narrower.tif", Sipi::ErrorCode::kMalformedInput, "Pyramid level 1");
+}
+
+// A pyramid level at a bit depth the strip reader does not unpack (here 32
+// under a 16-bit first IFD, 2 under an 8-bit one) shares the first IFD's
+// element width, so the element-width check admits it; the strip reader must
+// reject it rather than return an all-zero image.
+
+TEST(MalformedTiff, PyramidLevelUnsupportedWideBitDepthRejectsCleanly)
+{
+  expect_pyramid_level_rejected(
+    "tiff_pyramid_level_bps_unsupported_wide.tif", Sipi::ErrorCode::kUnsupportedFormat, "32 bits/sample not supported");
+}
+
+TEST(MalformedTiff, PyramidLevelUnsupportedNarrowBitDepthRejectsCleanly)
+{
+  expect_pyramid_level_rejected(
+    "tiff_pyramid_level_bps_unsupported_narrow.tif", Sipi::ErrorCode::kUnsupportedFormat, "2 bits/sample not supported");
 }
