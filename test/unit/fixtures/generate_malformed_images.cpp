@@ -312,6 +312,94 @@ bool emitTiffCieLabOneSample(const std::filesystem::path &out_dir)
   return true;
 }
 
+/*!
+ * Write one single-sample MINISBLACK pyramid directory of `side`x`side`
+ * pixels at `bps` bits per sample, in strips or in 16x16 tiles, with a flat
+ * mid-grey value. Returns false on a libtiff write error.
+ */
+bool writePyramidLevel(TIFF *tif, uint32_t side, uint16_t bps, bool tiled, bool reduced)
+{
+  constexpr uint32_t tile = 16;
+  TIFFSetField(tif, TIFFTAG_SUBFILETYPE, reduced ? static_cast<uint32_t>(FILETYPE_REDUCEDIMAGE) : 0U);
+  TIFFSetField(tif, TIFFTAG_IMAGEWIDTH, side);
+  TIFFSetField(tif, TIFFTAG_IMAGELENGTH, side);
+  TIFFSetField(tif, TIFFTAG_BITSPERSAMPLE, bps);
+  TIFFSetField(tif, TIFFTAG_SAMPLESPERPIXEL, static_cast<uint16_t>(1));
+  TIFFSetField(tif, TIFFTAG_PHOTOMETRIC, static_cast<uint16_t>(PHOTOMETRIC_MINISBLACK));
+  TIFFSetField(tif, TIFFTAG_PLANARCONFIG, static_cast<uint16_t>(PLANARCONFIG_CONTIG));
+  TIFFSetField(tif, TIFFTAG_COMPRESSION, static_cast<uint16_t>(COMPRESSION_NONE));
+
+  if (tiled) {
+    TIFFSetField(tif, TIFFTAG_TILEWIDTH, tile);
+    TIFFSetField(tif, TIFFTAG_TILELENGTH, tile);
+    std::vector<uint8_t> buf((static_cast<size_t>(tile) * tile * bps + 7) / 8, 0x80);
+    for (uint32_t y = 0; y < side; y += tile) {
+      for (uint32_t x = 0; x < side; x += tile) {
+        if (TIFFWriteTile(tif, buf.data(), x, y, 0, 0) < 0) { return false; }
+      }
+    }
+  } else {
+    TIFFSetField(tif, TIFFTAG_ROWSPERSTRIP, side);
+    std::vector<uint8_t> row((static_cast<size_t>(side) * bps + 7) / 8, 0x80);
+    for (uint32_t y = 0; y < side; ++y) {
+      if (TIFFWriteScanline(tif, row.data(), y, 0) < 0) { return false; }
+    }
+  }
+  return TIFFWriteDirectory(tif) == 1;
+}
+
+/*!
+ * A two-level pyramid TIFF: a 64x64 first IFD at `bps0` bits per sample and a
+ * 32x32 second IFD at `bps1`. A sized read of 32,32 selects the second IFD,
+ * whose element width differs from the first IFD's that `SipiIOTiff` sizes
+ * the decode buffer from (DEV-8537).
+ */
+bool emitTiffPyramidBpsMismatch(const std::filesystem::path &path, uint16_t bps0, uint16_t bps1, bool tiled)
+{
+  TIFF *tif = TIFFOpen(path.string().c_str(), "w");
+  if (tif == nullptr) {
+    std::fprintf(stderr, "TIFFOpen failed for %s\n", path.string().c_str());
+    return false;
+  }
+  if (!writePyramidLevel(tif, 64, bps0, tiled, false) || !writePyramidLevel(tif, 32, bps1, tiled, true)) {
+    std::fprintf(stderr, "writing a pyramid level failed for %s\n", path.string().c_str());
+    TIFFClose(tif);
+    return false;
+  }
+  TIFFClose(tif);
+  std::printf("  wrote %s (64x64 at %u bps, 32x32 level at %u bps, %s)\n",
+    path.filename().string().c_str(),
+    bps0,
+    bps1,
+    tiled ? "16x16 tiles" : "strips");
+  return true;
+}
+
+bool emitTiffPyramidLevelBpsMismatch(const std::filesystem::path &out_dir)
+{
+  return emitTiffPyramidBpsMismatch(out_dir / "tiff_pyramid_level_bps_mismatch.tif", 8, 16, false);
+}
+
+bool emitTiffPyramidLevelBpsMismatchTiled(const std::filesystem::path &out_dir)
+{
+  return emitTiffPyramidBpsMismatch(out_dir / "tiff_pyramid_level_bps_mismatch_tiled.tif", 8, 16, true);
+}
+
+bool emitTiffPyramidLevelBpsNarrower(const std::filesystem::path &out_dir)
+{
+  return emitTiffPyramidBpsMismatch(out_dir / "tiff_pyramid_level_bps_narrower.tif", 16, 8, false);
+}
+
+bool emitTiffPyramidLevelBpsUnsupportedWide(const std::filesystem::path &out_dir)
+{
+  return emitTiffPyramidBpsMismatch(out_dir / "tiff_pyramid_level_bps_unsupported_wide.tif", 16, 32, false);
+}
+
+bool emitTiffPyramidLevelBpsUnsupportedNarrow(const std::filesystem::path &out_dir)
+{
+  return emitTiffPyramidBpsMismatch(out_dir / "tiff_pyramid_level_bps_unsupported_narrow.tif", 8, 2, false);
+}
+
 const std::vector<Generator> kGenerators{
   { "oversized_dimensions", &emitTiffOversizedDimensions },
   { "colormap_unsupported_bps", &emitTiffColormapUnsupportedBps },
@@ -319,6 +407,11 @@ const std::vector<Generator> kGenerators{
   { "palette_1bit", &emitTiffPaletteOneBit },
   { "icc_garbage", &emitTiffIccGarbage },
   { "cielab_one_sample", &emitTiffCieLabOneSample },
+  { "pyramid_level_bps_mismatch", &emitTiffPyramidLevelBpsMismatch },
+  { "pyramid_level_bps_mismatch_tiled", &emitTiffPyramidLevelBpsMismatchTiled },
+  { "pyramid_level_bps_narrower", &emitTiffPyramidLevelBpsNarrower },
+  { "pyramid_level_bps_unsupported_wide", &emitTiffPyramidLevelBpsUnsupportedWide },
+  { "pyramid_level_bps_unsupported_narrow", &emitTiffPyramidLevelBpsUnsupportedNarrow },
 };
 
 }// namespace
