@@ -639,6 +639,13 @@ tar(
     ],
 )
 
+# Third-party layers on top of the base image. A layer that brings software we
+# do not build belongs here: the CVE gate scans these and the base only.
+_PACKAGE_LAYERS = ["@bookworm//:flat"] + select({
+    "@platforms//cpu:x86_64": [":ffmpeg_layer_amd64"],
+    "@platforms//cpu:arm64": [":ffmpeg_layer_arm64"],
+})
+
 # `oci_image`'s `os`/`architecture`/`variant` are inherited from the
 # `base` image — rules_oci forbids overriding them when `base` is set.
 # Multi-arch resolution flows through `oci.pull(platforms = [...])` in
@@ -686,7 +693,7 @@ oci_image(
     target_compatible_with = ["@platforms//os:linux"],
     tars = [
         # Order: NSS layers + sipi binary + sipi runtime tree first, then
-        # the bookworm apt-resolved layer last. Layer ordering on
+        # the third-party `_PACKAGE_LAYERS` last. Layer ordering on
         # `oci_image.tars` is overlay-style (later layers win); apt-
         # resolved package files don't conflict with the sipi-side
         # layers (different paths) so the order is purely a cache-
@@ -698,12 +705,20 @@ oci_image(
         ":nss_layer_nsswitch",
         ":sipi_bin_layer",
         ":sipi_runtime_layer",
-        "@bookworm//:flat",
-    ] + select({
-        "@platforms//cpu:x86_64": [":ffmpeg_layer_amd64"],
-        "@platforms//cpu:arm64": [":ffmpeg_layer_arm64"],
-    }),
+    ] + _PACKAGE_LAYERS,
     workdir = "/sipi",
+)
+
+# The base image and `_PACKAGE_LAYERS` without Vitrinli's own layers, for the CVE
+# gate (`//bazel/image_scan`). Our layers change on every commit, so scanning
+# `:sipi_image` would never hit the cache.
+oci_image(
+    name = "sipi_image_packages",
+    base = "@distroless_base",
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
+    tars = _PACKAGE_LAYERS,
+    visibility = ["//bazel/image_scan:__pkg__"],
 )
 
 # ── Image load ─────────────────────────────────────────────────────────────

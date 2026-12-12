@@ -315,6 +315,35 @@ exports_files(
     url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-05-31-13-22/ffmpeg-n8.1.1-9-g58d4114d36-linuxarm64-lgpl-8.1.tar.xz",
 )
 
+# grype scans the image's packages for CVEs (`//bazel/image_scan`). It has no BCR
+# module, so the release binaries are pinned here. The database it needs is
+# looked up per run (`bazel/grype_db.bzl`); its major schema version (`v6`) is
+# in the `image-scan` recipe and must match what the pinned grype reads.
+http_archive(
+    name = "grype_linux_amd64",
+    build_file_content = """exports_files(["grype"], visibility = ["@@//bazel/image_scan:__pkg__"])""",
+    sha256 = "a5a1218dce63acdac152a6b3b5bb366e7267e36f4069848cf455543b3fa5700e",
+    url = "https://github.com/anchore/grype/releases/download/v0.120.0/grype_0.120.0_linux_amd64.tar.gz",
+)
+
+http_archive(
+    name = "grype_linux_arm64",
+    build_file_content = """exports_files(["grype"], visibility = ["@@//bazel/image_scan:__pkg__"])""",
+    sha256 = "bc0e52b1a0de37e2ff021c4924d689dce7dcff2e7d74b39aea16c0453e69be18",
+    url = "https://github.com/anchore/grype/releases/download/v0.120.0/grype_0.120.0_linux_arm64.tar.gz",
+)
+
+http_archive(
+    name = "grype_darwin_arm64",
+    build_file_content = """exports_files(["grype"], visibility = ["@@//bazel/image_scan:__pkg__"])""",
+    sha256 = "d27d39ba25ba2d2a1d1568219ff159310d2cb54f3cdd5293e5820c5c784f7f11",
+    url = "https://github.com/anchore/grype/releases/download/v0.120.0/grype_0.120.0_darwin_arm64.tar.gz",
+)
+
+grype_db = use_repo_rule("//bazel:grype_db.bzl", "grype_db")
+
+grype_db(name = "grype_db")
+
 # ── Test-only deps ────────────────────────────────────────────────────────
 # Pinned to 1.17.0.bcr.2 because transitive deps (`aspect_bazel_lib` and the
 # rules under it) already pull in `googletest@1.17.0`; declaring an older

@@ -21,6 +21,7 @@ platform(
     exec_properties = {
         "cpu_arch": "x86_64",
     },
+    visibility = ["//bazel/image_scan:__pkg__"],
 )
 
 platform(
@@ -29,6 +30,7 @@ platform(
         "@platforms//os:linux",
         "@platforms//cpu:aarch64",
     ],
+    visibility = ["//bazel/image_scan:__pkg__"],
 )
 
 platform(
@@ -47,9 +49,10 @@ platform(
 # subtree — the `@kakadu` overlay (`bazel/kakadu.BUILD.bazel` lines ~35-37,
 # spelled `@@//platforms:is_*` there) and all five `//bazel:llvm-*` aliases in
 # `bazel/BUILD.bazel`. Bazel 9.1.0 enforces `config_setting` visibility by
-# default (`--incompatible_enforce_config_setting_visibility`), so — unlike
-# the `platform()` targets above, which are command-line-only and can go
-# private — these edges are real and require public visibility.
+# default (`--incompatible_enforce_config_setting_visibility`), so these edges
+# require public visibility. The `platform()` targets above stay private except
+# to `//bazel/image_scan`, which transitions to the two Linux ones; the command
+# line needs no visibility.
 config_setting(
     name = "is_linux_x86_64",
     constraint_values = [
