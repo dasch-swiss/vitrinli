@@ -52,3 +52,8 @@ copy_to_directory(
     root_paths = ["."],
     visibility = ["//test/e2e:__pkg__"],
 )
+
+exports_files(
+    [".grype.yaml"],
+    visibility = ["//bazel/image_scan:__pkg__"],
+)

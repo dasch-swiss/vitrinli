@@ -606,21 +606,30 @@ bazel-docker-build-amd64 *FLAGS='':
 bazel-docker-build-arm64 *FLAGS='':
     bazel run --config=release --stamp --platforms=//platforms:linux_aarch64 --verbose_failures {{FLAGS}} //src:image_load
 
-# CVE gate over the OS packages in the production image (distroless base plus
-# `bazel/distroless/bookworm.lock.json`): fails on any High/Critical finding that
-# has a fixed version. Unfixed findings cannot be cleared by a bump and do not
-# fail. Fix a failure by bumping the snapshot in `bazel/distroless/bookworm.yaml`
-# (then `bazel run @bookworm//:lock`) or the `distroless_base` digest in
-# `MODULE.bazel`; `.grype.yaml` is for false positives only. Same flags as
-# `bazel-test-smoke`, so CI hits the cache. CI pins grype v0.120.0
-# (`.github/workflows/ci.yml`); locally `nix shell nixpkgs#grype`. On macOS pass
-# a Linux platform, e.g. `just image-scan --platforms=//platforms:linux_aarch64`.
+# CVE gate over the packages in the production image, for both architectures
+# (distroless base, `bazel/distroless/bookworm.lock.json`, ffmpeg): fails on any
+# High/Critical finding that has a fixed version. Unfixed findings cannot be
+# cleared by a bump and do not fail. Fix a failure by bumping the snapshot in
+# `bazel/distroless/bookworm.yaml` (then `bazel run @bookworm//:lock`) or the
+# `distroless_base` digest in `MODULE.bazel`; `.grype.yaml` is for false
+# positives only.
+#
+# The scan is a Bazel action keyed on the current grype database, so it reruns
+# only when the database or a package layer changes (`//bazel/image_scan`). grype
+# refuses a database older than 5 days; that check is repeated here because a
+# cached pass does not run grype.
 image-scan *FLAGS='':
     #!/usr/bin/env bash
     set -euo pipefail
-    bazel build --stamp --verbose_failures --remote_download_toplevel {{FLAGS}} --output_groups=tarball //src:image_load
-    tar=$(bazel cquery --stamp {{FLAGS}} --output_groups=tarball --output=files //src:image_load)
-    env -u GH_TOKEN grype "docker-archive:$tar" --config .grype.yaml --only-fixed --fail-on high
+    base=https://grype.anchore.io/databases/v6
+    latest=$(curl -fsSL --retry 3 "$base/latest.json")
+    jq -e 'now - (.built | fromdateiso8601) < 5 * 86400' <<<"$latest" >/dev/null || {
+        echo "ERROR: the newest grype database is older than 5 days: $latest" >&2
+        exit 1
+    }
+    export GRYPE_DB_URL="$base/$(jq -er .path <<<"$latest")"
+    export GRYPE_DB_SHA256="$(jq -er '.checksum | ltrimstr("sha256:")' <<<"$latest")"
+    bazel build --verbose_failures {{FLAGS}} //bazel/image_scan
 
 # Cross-build the Linux OCI image for `arch` (amd64|arm64) WITHOUT loading it
 # into a Docker daemon. Builds `//src:sipi_image` under
@@ -647,8 +656,7 @@ bazel-cross-build-image arch *FLAGS='':
 # Run the Docker smoke test on the release image of `arch`: the flags of
 # `bazel-docker-build-${arch}`, so the `//src:image_load` tarball the test
 # loads is the one `bazel-docker-image-tarball` copies out for publishing.
-# `bazel-test-smoke` is the fastbuild variant; `ci.yml` and `image-scan` share
-# its cache.
+# `bazel-test-smoke` is the fastbuild variant, the one `ci.yml` runs.
 bazel-test-smoke-release arch *FLAGS='':
     #!/usr/bin/env bash
     set -euo pipefail

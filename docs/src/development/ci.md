@@ -74,11 +74,11 @@ none of them wait on a separate lint gate. Every leg runs:
    `:docker_smoke` rust_test, the test loads the OCI tarball into
    the local Docker daemon, and runs the smoke suite against the
    loaded container.
-3. **Image CVE gate (Linux only)** — `just image-scan` runs grype
-   (pinned release, installed in-job) over the image tarball the smoke
-   step built, and fails on any High/Critical CVE with a fixed version
-   in the OS packages (distroless base + `bookworm.lock.json`).
-   `.grype.yaml` documents the false positives it ignores.
+3. **Image CVE gate (`linux-amd64` only)** — `just image-scan` runs grype
+   over the packages of both image architectures (distroless base,
+   `bookworm.lock.json`, ffmpeg) and fails on any High/Critical CVE with
+   a fixed version. `.grype.yaml` documents the false positives it
+   ignores. See [Image CVE gate](#image-cve-gate).
 
 The standalone `lint` job is gone. Its lint checks —
 `bazel-rustfmt-check` and `bazel-clippy-check` — now run as extra
@@ -88,6 +88,28 @@ legs, instead of gating the matrix from a separate job.
 A separate `docs` job runs `just docs-build` (mkdocs strict-mode
 build) on ubuntu-latest. The `docs-build` job is the gate that
 catches broken cross-links and stale nav entries on every PR.
+
+### Image CVE gate
+
+`just image-scan` looks up the current grype database and builds
+`//bazel/image_scan`, one Bazel action that imports the database and scans
+both architectures. Importing takes over a minute, the scan itself
+seconds, so the action is cached in RBE: it reruns only when the database
+(about daily) or a package layer changes.
+
+- **The database is an action input.** A new one is a new action key, so a
+  pass never outlives the database it was made with. The recipe refuses a
+  database older than 5 days, grype's own limit, because a cached pass does
+  not run grype.
+- **It scans `//src:sipi_image_packages`**, the base image and the
+  third-party layers (`_PACKAGE_LAYERS` in `src/BUILD.bazel`), without
+  Vitrinli's own layers. Those change on every commit, and a scan of the full
+  image would never hit the cache. A new third-party layer belongs in
+  `_PACKAGE_LAYERS`, or the gate does not see it.
+- **The runner downloads the database archive**, not the RBE worker: the
+  worker reaches only allowlisted hosts.
+- **The imported database stays inside the action.** It is several GB and is
+  never an output, to keep it out of the remote cache.
 
 ### Path-gated sanitizer job
 
@@ -221,8 +243,8 @@ the Nix flake inputs and the BCR `bazel_dep`s are bumped by hand.
 This closes one gap, not the whole dependency surface: `dependency-audit`
 does not see the native `http_archive` / `cc_library` pins below —
 they have no lockfile-based advisory feed. The OS/runtime packages in the
-*image layers* are gated by `just image-scan` in the `test` job (grype, fails on
-fixed High/Critical). It does not reach these statically-linked libraries. A failing `image-scan` is fixed by bumping the
+*image layers* are gated by `just image-scan` in the `linux-amd64` leg of the `test`
+job (grype, fails on fixed High/Critical). It does not reach these statically-linked libraries. A failing `image-scan` is fixed by bumping the
 snapshot in `bazel/distroless/bookworm.yaml` (then `bazel run @bookworm//:lock`)
 or the `distroless_base` digest in `MODULE.bazel`.
 
