@@ -1,5 +1,60 @@
 # Changelog
 
+## [11.0.0](https://github.com/dasch-swiss/vitrinli/compare/v10.2.0...v11.0.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **docker:** the daschswiss/sipi image no longer contains curl, openssl or libssl3. A healthcheck or script that runs curl or openssl inside the container fails; probe with `/sbin/sipi health --port 1024`, or install the tool in a downstream layer.
+
+### Bug Fixes
+
+* **docker:** Drop curl and system OpenSSL from the production image ([142c46f](https://github.com/dasch-swiss/vitrinli/commit/142c46f8703ae832ab619f97910dbb08501e001d))
+* **docker:** Take libc6 2.36-9+deb12u15 from the 2026-12-10 Debian snapshot ([3d12a70](https://github.com/dasch-swiss/vitrinli/commit/3d12a70c245ba1b33c6691d91482ffba37005422))
+* **format_handlers:** Keep a Kakadu error from the JPEG 2000 read's finish inside read_image ([5d41587](https://github.com/dasch-swiss/vitrinli/commit/5d415871b2f09756d79a8a66fa1da0e4d7880aec))
+* **format_handlers:** Reject a CIELab TIFF with fewer than 3 samples ([6de2f69](https://github.com/dasch-swiss/vitrinli/commit/6de2f6906d86fc22bd9073a9a44ef7e657b81601))
+* **format_handlers:** Reject a pyramid TIFF level the decode buffer cannot hold ([b65bba9](https://github.com/dasch-swiss/vitrinli/commit/b65bba9bd4904ad8c2fbb54c314084fdc0c913a9))
+* **format_handlers:** Tear down a JPEG 2000 decode Kakadu aborted without crashing ([24f2cc2](https://github.com/dasch-swiss/vitrinli/commit/24f2cc21f8da6d526334035500a04212256ac488))
+* **iiifparser:** An upscaling ^w,h is never reduce-only, and red:N never shifts out of range ([2230ba5](https://github.com/dasch-swiss/vitrinli/commit/2230ba5742e2b63e4be8b1fddb9a0930ab67665c))
+* **iiifparser:** Decode a small w,h request at the deepest reduce level ([801aa71](https://github.com/dasch-swiss/vitrinli/commit/801aa7132396d0cee9afda0277e8c3b807b326af))
+
+
+### Documentation
+
+* **docs:** Learnings from the fuzz-followups fixes ([44ba28d](https://github.com/dasch-swiss/vitrinli/commit/44ba28de5c6d356a7bc59798c0e8d03dc0dbaf70))
+* **docs:** Learnings from the three nightly fuzz findings ([36c8f74](https://github.com/dasch-swiss/vitrinli/commit/36c8f749c904f3574021ff8c88565616d3949127))
+* **docs:** Map the fuzz-findings invariants in ARCH-MAP ([57dbb45](https://github.com/dasch-swiss/vitrinli/commit/57dbb45e8b0f0a8704186860af7d16c3454e004a))
+* **docs:** Map the fuzz-followups invariants and refresh three stale entries ([110170d](https://github.com/dasch-swiss/vitrinli/commit/110170d2ddb72643b3cf97353b8076528c21c86c))
+* **format_handlers:** State the codec harness's 64 MiB decode cap ([07e7738](https://github.com/dasch-swiss/vitrinli/commit/07e77387f59359d3b3b4c2a7f4da6a2dc39cd205))
+* **specs:** Journal of the fuzz-findings size-reduce unit ([efaf6e9](https://github.com/dasch-swiss/vitrinli/commit/efaf6e91326d482d8af163a4deabc8a4662d62a5))
+* **specs:** Journal the fuzz-followups fuzz-doc unit ([7c62e7e](https://github.com/dasch-swiss/vitrinli/commit/7c62e7eb5a2e89e06d183ac53087332373afe04d))
+* **specs:** Journal the fuzz-followups j2k-teardown unit ([2212e18](https://github.com/dasch-swiss/vitrinli/commit/2212e1810d13eb6bb13c924d9c19354cea1503da))
+* **specs:** Journal the fuzz-followups size unit ([e5e402a](https://github.com/dasch-swiss/vitrinli/commit/e5e402af06b4f84cdc2bb0813accdb97297b038c))
+* **specs:** Journal the fuzz-followups tiff-pyramid unit ([1d76f62](https://github.com/dasch-swiss/vitrinli/commit/1d76f624d1b6c646ac25b2441e9838c4be71ff1a))
+* **specs:** Journal the j2k-teardown unit ([de228e2](https://github.com/dasch-swiss/vitrinli/commit/de228e2e54693f865aa15fb7d6230a892bbb6361))
+* **specs:** Journal the tiff-cielab unit ([2a43e51](https://github.com/dasch-swiss/vitrinli/commit/2a43e519f056f9ecac252df13b3aac10292e6b05))
+* **specs:** Plan the fixes for six fuzz-findings follow-ups ([a1fbd77](https://github.com/dasch-swiss/vitrinli/commit/a1fbd77e873d24d799b27234496096cbe39c25e0))
+* **specs:** Plan the fixes for three nightly fuzz findings ([4f86b9b](https://github.com/dasch-swiss/vitrinli/commit/4f86b9b9cea61a3a76441ab1edc00b149a8646fc))
+* **specs:** Review the fuzz-findings plan ([7905f5d](https://github.com/dasch-swiss/vitrinli/commit/7905f5d27cfd813119e0b9b283596a928c3caa34))
+* **specs:** Review the fuzz-followups plan ([37f81c2](https://github.com/dasch-swiss/vitrinli/commit/37f81c26bcdc72890c36e2676e16c417002f948f))
+
+
+### Tests
+
+* **format_handlers:** Keep the codec harness size inside the parsers' domain ([ca0c3f2](https://github.com/dasch-swiss/vitrinli/commit/ca0c3f2f1a4d50d666410361bc2e2c803e9d5a4a))
+* **scripting:** Pin decode_jwt to tokens minted outside jsonwebtoken ([8b36cff](https://github.com/dasch-swiss/vitrinli/commit/8b36cff539397a2cb60feabec1590a4f587f8cfa))
+
+
+### Build System
+
+* **deps:** Raise jsonwebtoken to 12 ([752547d](https://github.com/dasch-swiss/vitrinli/commit/752547d55143acf7186d6da4ea0fd319d3ad7c27))
+* **deps:** Raise serde_json to 1.0.157 ([00dbc65](https://github.com/dasch-swiss/vitrinli/commit/00dbc65ab4d6e614388f98f82b7a27bfb7f8de2e))
+
+
+### Miscellaneous Chores
+
+* **ci:** Run no CI job on a draft PR; start the run when it is marked ready ([9d57b6d](https://github.com/dasch-swiss/vitrinli/commit/9d57b6de9d0d0d3f5660befb6b786b3a85bee28b))
+
 ## [10.2.0](https://github.com/dasch-swiss/vitrinli/compare/v10.1.0...v10.2.0) (2026-11-27)
 
 
