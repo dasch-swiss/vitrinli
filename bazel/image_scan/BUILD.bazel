@@ -1,0 +1,60 @@
+"""CVE gate over the packages in the production image, run by `just image-scan`.
+
+One action imports the grype database and scans the package layers of both
+architectures (`//src:sipi_image_packages`). Its inputs are the database, the
+layers, grype and `.grype.yaml`, so a pass is cached until one of them changes.
+The imported database (several GB) stays inside the action and never reaches
+the remote cache.
+"""
+
+load("@aspect_bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+
+[
+    platform_transition_filegroup(
+        name = "packages_" + arch,
+        srcs = ["//src:sipi_image_packages"],
+        # Only `just image-scan` sets the database, so wildcards must skip this.
+        tags = ["manual"],
+        target_platform = platform,
+    )
+    for arch, platform in {
+        "amd64": "//platforms:linux_x86_64",
+        "arm64": "//platforms:linux_aarch64",
+    }.items()
+]
+
+# Used as a genrule tool, so the select follows the exec platform.
+alias(
+    name = "grype",
+    actual = select({
+        "//platforms:is_linux_x86_64": "@grype_linux_amd64//:grype",
+        "//platforms:is_linux_aarch64": "@grype_linux_arm64//:grype",
+        "//platforms:is_darwin_aarch64": "@grype_darwin_arm64//:grype",
+    }),
+    tags = ["manual"],
+)
+
+genrule(
+    name = "image_scan",
+    srcs = [
+        ":packages_amd64",
+        ":packages_arm64",
+        "//:.grype.yaml",
+        "@grype_db//:db.tar.zst",
+    ],
+    outs = ["report.txt"],
+    cmd = " ".join([
+        "bash $(execpath :scan.sh)",
+        "$(execpath :grype)",
+        "$(execpath @grype_db//:db.tar.zst)",
+        "$(execpath //:.grype.yaml)",
+        "$@",
+        "amd64 $(execpath :packages_amd64)",
+        "arm64 $(execpath :packages_arm64)",
+    ]),
+    tags = ["manual"],
+    tools = [
+        ":grype",
+        ":scan.sh",
+    ],
+)
