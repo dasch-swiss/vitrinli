@@ -469,7 +469,8 @@ would remove the risk; both are infra changes.
 2. Passes `$RBE_FLAGS` to every `just bazel-*` invocation.
 3. Runs `just bazel-test` (unit + approval + e2e).
 4. On Linux: runs `just bazel-test-smoke`.
-5. On Linux: runs `just image-scan` (grype CVE gate over the same image).
+5. On linux-amd64: runs `just image-scan` (grype CVE gate over the image packages of both
+   architectures, see [ci.md § Image CVE gate](ci.md#image-cve-gate)).
 
 `ci.yml`'s path-gated `sanitizer` job, plus `coverage.yml`,
 `fuzz.yml`, and `publish.yml`, all go
