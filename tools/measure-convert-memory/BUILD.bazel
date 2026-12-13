@@ -1,0 +1,16 @@
+load("@rules_python//python:defs.bzl", "py_binary")
+
+# Run via `just measure-convert-memory`; see
+# docs/src/development/benchmarking.md, "Measuring convert memory".
+py_binary(
+    name = "measure-convert-memory",
+    testonly = True,
+    srcs = ["measure_convert_memory.py"],
+    args = [
+        "--sipi",
+        "$(rootpath //src/cli/rust:sipi)",
+    ],
+    data = ["//src/cli/rust:sipi"],
+    main = "measure_convert_memory.py",
+    tags = ["manual"],
+)

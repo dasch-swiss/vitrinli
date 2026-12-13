@@ -544,6 +544,15 @@ bench-compare before after *FLAGS='':
     for f in "${@:3}"; do [ -n "$f" ] && flags+=("$f"); done
     bazel run //tools/benchmark:compare -- ${flags[@]+"${flags[@]}"} benchmarks "$BEFORE" "$AFTER"
 
+# Peak memory of `sipi convert` per image shape, as a multiple of the decoded
+# size (local dev loop, never CI-gated). `images` is `tiff-variants` or
+# `4gb-tiffs`; the latter needs 10 GB free in the temporary directory and
+# 24 GiB of memory. Compare two runs by eye, on one machine; see
+# benchmarking.md. `--stamp` puts the sipi version into the report.
+# Usage: just measure-convert-memory tiff-variants --timeout 60
+measure-convert-memory images='tiff-variants' *FLAGS='':
+    bazel run -c opt --stamp //tools/measure-convert-memory -- {{images}} {{FLAGS}}
+
 # Concurrent-load decode measurement (local dev loop, never CI-gated). Unlike
 # `just bench` (single-request microbench), this drives the production Rust
 # shell under N concurrent clients requesting distinct native-resolution JP2
