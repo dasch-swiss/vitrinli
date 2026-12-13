@@ -1,7 +1,7 @@
 ---
 dune_map: true
 schema_version: 2
-date: 2026-12-11
+date: 2026-12-13
 ---
 
 # ARCH-MAP.md — Vitrinli
@@ -45,7 +45,7 @@ image formats, whose registry fan-out is documented, not mechanized.
   - The four codec handlers mutate `SipiImage` only through its public mutator surface (`pixels_writable()` plus the metadata/geometry setters) — no `friend` declarations remain; the sole surviving friend is `operator<<`. *Enforcement: `structure`* (the mutator surface is a normal public API, not a language reach-in).
   - `image_processing` depends one-way on `//src/image`; `//src/image` never depends back — a facade method forwarding to a free function in `image_processing` would reintroduce the cycle the extraction removes. *Enforcement: `structure`* (`bazel query 'somepath(//src/image, //src/image_processing)'` is empty; see the `image_processing` entry for the CI-only caveat on running this locally).
 - **Durable state:** `SipiImage::io` (static registry, single writer = `format_registry.cpp`).
-- **Fingerprint:** `53f2b5748c7b`
+- **Fingerprint:** `f8bee583f20d`
 
 ### image_processing
 
@@ -253,14 +253,14 @@ Rust binary entry point under one component.
 - **Public interface:** `sipi_cli_main` and `sipi_cli_set_correlation_id` (the two exports `cli/rust` links; the ID is validated on the Rust side only, and C++ splices it into the fallback JSON as is); `//src/cli:sipi` binary (offline verbs); `//src/cli/rust:sipi` binary (the deployed `sipi` binary); clap `ServerArgs`.
 - **Local-context kit:** `src/cli/cpp/cli_app.cpp`, `src/cli/cpp/commands/BUILD.bazel` (lists the verbs), `src/cli/cpp/SipiReport.h`, `src/cli/rust/src/main.rs`, `src/cli/rust/src/commands/server/mod.rs`, `src/cli/rust/BUILD.bazel` (allocator, minidump reporter, stats shim; links ADR-0018 and ADR-0019), `CONVENTIONS.md` § Production surface (the server-flag recipe)
 - **Depends on:** C++: image (`sipi_lib`), image_processing, error, logging, ffi (`sipi_cli_main` contract, shared `startup`, `run_with_deadline`), cli11, jansson. Rust: server (`//src/server/rust:lib`, `sipi::run`), the C++ `cli_app` (`sipi_cli_main`), clap, libc, rustls (ring provider), mimalloc (vendored static, Linux-non-ASan), sentry(+minidump, non-ASan).
-- **Used by:** top of the shipped binary graph: `//src/cli/rust:sipi` is the deployed entry point. Tests and tools reach the binaries: `//test/e2e` (both `//src/cli:sipi` and `//src/cli/rust:sipi`), `//src` (the debug split), `tools/compile_commands`.
+- **Used by:** top of the shipped binary graph: `//src/cli/rust:sipi` is the deployed entry point. Tests and tools reach the binaries: `//test/e2e` (both `//src/cli:sipi` and `//src/cli/rust:sipi`), `//src` (the debug split), `tools/compile_commands`, `//tools/measure-convert-memory` (measures `sipi convert` in `//src/cli/rust:sipi`).
 - **Boundary rules:**
   - C++: one `.cpp`/`.h` per `sipi <verb> <noun>` in `commands/`; CLI11 stays in `cli_app.cpp` and never leaks into `commands/` (which take plain `*Args` structs). `//src/cli/cpp/commands` visibility scoped to `//src/cli:__pkg__`. *Enforcement: `structure`* (visibility) + `docs-only` (the one-file-per-verb convention, not yet met: `query`, `compare` and the `preservation-file` stub are still inline in `cli_app.cpp`).
   - Rust: the config seam fails on omission: `From<&ServerArgs>` destructures every clap group exhaustively (no `..`), so a new `server` flag fails to compile until forwarded or explicitly `field: _`. *Enforcement: `structure`* (exhaustive-match compile error; DUNE-006).
   - mimalloc stats are read only through the compiler-checked C shim `mi_stats_shim.c` (`sipi_mi_stats_read`); the `mod allocator` block in `main.rs` declares only `mi_version`, `mi_is_in_heap_region` and the shim, never a Rust re-declaration of `mi_stats_*` (a layout drift there is a SIGSEGV, not a build error). *Enforcement: `structure`* (the shim compiles against the `@mimalloc` pin) plus `docs-only` (the `:mi_stats_shim` BUILD comment).
   - Same oracle-vocabulary avoidance as `server`. *Enforcement: `docs-only`* (the `CONVENTIONS.md` § Production surface rule).
 - **Durable state:** `LibraryInitialiser` singleton (process-global init, idempotent); the process-global correlation ID `sipi_cli_set_correlation_id` sets; the Rust binary owns the process lifecycle, the Sentry client guard, and the minidump reporter guard (none persistent).
-- **Fingerprint:** `25608b190130`
+- **Fingerprint:** `26bb12b749a7`
 
 ### server
 
