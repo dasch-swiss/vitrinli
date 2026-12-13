@@ -149,3 +149,51 @@ cores). Interpretation caveats: the effect of thread-count changes scales with
 core count, so a result on a 10-core laptop does not settle behavior on a
 high-core production host; and the Rust FFI pool already bounds concurrent
 decodes to its permit count, which caps the worst-case thread total.
+
+## Measuring convert memory
+
+The microbenchmarks time a decode or an encode; none of them shows how much
+memory a whole `sipi convert` needs. Run this before and after a change to
+the convert path (decode, the pixel operators, JPEG 2000 encode), and when a
+new kind of master file must be ingested:
+
+```bash
+just measure-convert-memory                 # tiff-variants, under a minute
+just measure-convert-memory 4gb-tiffs       # 10 GB free disk, 24 GiB memory
+just measure-convert-memory tiff-variants --timeout 60
+```
+
+`//tools/measure-convert-memory` writes one uncompressed TIFF per case,
+converts it to JPEG 2000 in a process of its own and reports the peak resident
+memory of that process divided by the decoded pixel bytes. `tiff-variants`
+varies one property of a 10,000 × 10,000 image at a time: bit depth, samples,
+strips or tiles, planar configuration, BigTIFF, orientation. `4gb-tiffs`
+converts one 8-bit and one 16-bit file of about 4.3 GB. A convert that fails,
+is killed, exceeds `--timeout` or decodes to another shape than its case names
+is reported as `FAILED` without a ratio, and the run exits 1.
+
+Each shape in `tiff-variants` runs with two contents, because each one hides
+what the other shows:
+
+- **`compresses-poorly`** is a gradient with noise, closer to a photograph.
+  Its peak falls into the compression, so it shows the compressor's memory and
+  any buffer held during the write. An extra buffer during decode stays below
+  that peak.
+- **`compresses-well`** is the gradient alone. The compressor needs little, so
+  it shows what decode and the pixel operators hold.
+
+Read the two together: a rise in `compresses-well` alone points at decode or
+the pixel operators, a rise in both at the write.
+
+Same rules as the microbench: never CI-gated, and compare a "before" with an
+"after" **on the same machine**. Kakadu starts one thread per processor, and
+Linux production links another allocator than macOS, so a claim about
+production needs a run on Linux. Leave enough memory free, above all for
+`4gb-tiffs`: once the system compresses or swaps the process's pages, the peak
+reads too low.
+
+One run of `tiff-variants` is enough: repeated runs agree within about 0.01.
+The 16-bit case of `4gb-tiffs` is not that stable. Five runs on one Mac with
+16 cores gave 3.80, 4.17, 4.28, 4.32 and 4.32, while the 8-bit case gave 3.07
+each time. Run `4gb-tiffs` at least three times before and after a change, and
+compare the highest readings.

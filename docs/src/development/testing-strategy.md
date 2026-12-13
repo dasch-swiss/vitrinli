@@ -759,13 +759,14 @@ Memory leaks and undefined behavior are not a separate pyramid layer but a **bui
 
 **Current state:** OTLP-exported metrics include cache counters/gauges and the semantic-convention `http.server.request.duration` histogram (5ms–10s buckets), which normalizes to `http_server_request_duration_seconds` at the collector. CI infrastructure includes smoke latency assertions in PR CI. Throughput-style load testing is intentionally **not** run in CI — synthetic `wrk` against three IIIF endpoints on a shared GitHub runner does not mirror dasch-prod-01's actual workload (cold-cache reads of medium-sized JP2s under spiky concurrency) and the prior nightly `loadtest.yml` artifacts were not consulted. Meaningful load testing belongs in a staging environment with realistic fixtures and traffic shape.
 
-**Strategy (three tiers):**
+**Strategy (four tiers):**
 
 | Tier | What | Tool | When |
 |---|---|---|---|
 | Smoke latency | Assert response time < threshold in e2e tests | Rust `Instant::now()` | PR CI |
 | Load baseline | Throughput against realistic workload | `wrk` / `k6` | **Future** — staging environment, not CI |
 | Component microbenchmarks | Parse / decode / process / encode tiers, before/after comparisons for hot-path PRs | Google Benchmark (`just bench`) | **Done** — local dev loop, never a CI gate; see [Benchmarking](benchmarking.md) |
+| Convert memory | Peak memory of `sipi convert` per TIFF shape, as a multiple of the decoded size | `just measure-convert-memory` | **Done** — local dev loop, never a CI gate; see [Measuring convert memory](benchmarking.md#measuring-convert-memory) |
 
 **Smoke latency thresholds (proposed):**
 

@@ -97,7 +97,7 @@ plugins:
           - development/error-model.md: "Error model: SipiValueError, the ErrorCode/policy table, and the three seam mappings"
           - development/downstream-dependencies.md: "Runtime packages and downstream consumers"
           - development/fuzzing.md: "Fuzz testing with libFuzzer"
-          - development/benchmarking.md: "Microbenchmarks with Google Benchmark: just bench, bench-compare, the regression decision rule"
+          - development/benchmarking.md: "Microbenchmarks with Google Benchmark: just bench, bench-compare, the regression decision rule; peak memory of sipi convert: just measure-convert-memory"
           - development/allocator-replay.md: "Allocator replay harness: RSS-floor measurement of the JP2 decode path, leak-vs-retention method, allocator baselines"
           - development/profiling.md: "Profiling with Tracy: just bazel-build-tracy, when to use Tracy vs Prometheus/Grafana vs bench, adding zones"
           - development/testing-strategy.md: "Testing strategy, coverage matrices, and feature inventory"

@@ -154,7 +154,7 @@ is scoped `ffi` only when the seam mechanism itself is the point.
 | `error` | `src/error/` | The `SipiError` exception base shared by the codec, metadata, and IIIF-parser packages; also houses the image/codec layer's value-error types (`SipiValueError`, the `ErrorCode` enum, `Result<T>`, ADR-0024) |
 | `cache` | `src/cache/` | File-based LRU cache with dual-limit eviction |
 | `throttling` | `src/throttling/` (colocated polyglot, ADR-0021/0022): `cpp/` (engine-side `memory_budget` — the full-lane decode budget) + `rust/` (shell-side `admission` — the two-lane pool) | Load-driven request-rejection: two-lane admission (tile floor + full hard cap) and the full-lane memory budget |
-| `memory` | `bazel/mimalloc.BUILD.bazel`, `_ALLOCATOR` in `src/cli/rust/BUILD.bazel`, `tools/allocator-replay/` | Process memory behavior: the production allocator, RSS/retention measurement |
+| `memory` | `bazel/mimalloc.BUILD.bazel`, `_ALLOCATOR` in `src/cli/rust/BUILD.bazel`, `tools/allocator-replay/`, `tools/measure-convert-memory/` | Process memory behavior: the production allocator, RSS/retention measurement, peak memory of `sipi convert` |
 | `observability` | `src/observability/` | Metrics (atomic counters/gauges), tracing |
 | `logging` | `src/logging/` | Structured logging |
 | `cli` | `src/cli/` (colocated polyglot, ADR-0021): `cpp/` (the offline verbs behind the `sipi_cli_main` FFI entry) + `rust/` (the default `sipi` binary, the production entry point) | C++ CLI app + the Rust CLI binary |
